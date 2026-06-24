@@ -65,13 +65,16 @@ public class ClienteAdministracaoCadastroKeycloakHttp
 
     @Override
     public CadastroKeycloakProvisionado criarUsuarioPendente(final String nomeCompleto,
+                                                             final String usuarioAutenticacao,
                                                              final String emailPrincipal,
                                                              final String senhaPura) {
         String accessToken = obterAccessTokenAdministrador();
         DadosNomeUsuario dadosNome = DadosNomeUsuario.de(nomeCompleto);
+        String usuarioNormalizado = normalizarObrigatorio(usuarioAutenticacao, "usuarioAutenticacao");
+        String emailNormalizado = normalizarObrigatorio(emailPrincipal, "emailPrincipal");
         ObjectNode requisicao = objectMapper.createObjectNode();
-        requisicao.put("username", emailPrincipal);
-        requisicao.put("email", emailPrincipal);
+        requisicao.put("username", usuarioNormalizado);
+        requisicao.put("email", emailNormalizado);
         requisicao.put("firstName", dadosNome.primeiroNome());
         requisicao.put("lastName", dadosNome.sobrenome());
         requisicao.put("enabled", false);
@@ -108,7 +111,7 @@ public class ClienteAdministracaoCadastroKeycloakHttp
         atualizacao.put("emailVerified", false);
         atualizarUsuario(accessToken, userId, atualizacao);
 
-        return new CadastroKeycloakProvisionado(userId, emailPrincipal, nomeCompleto);
+        return new CadastroKeycloakProvisionado(userId, emailNormalizado, nomeCompleto);
     }
 
     @Override
@@ -416,6 +419,14 @@ public class ClienteAdministracaoCadastroKeycloakHttp
 
     private String urlUsuarios() {
         return properties.getUrlBase() + "/admin/realms/" + properties.getRealm() + "/users";
+    }
+
+    private String normalizarObrigatorio(final String valor, final String nomeCampo) {
+        String normalizado = Objects.requireNonNull(valor, nomeCampo + " é obrigatório").trim();
+        if (normalizado.isBlank()) {
+            throw new IllegalArgumentException(nomeCampo + " é obrigatório");
+        }
+        return normalizado;
     }
 
     private String textoOuNulo(final String valor) {

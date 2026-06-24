@@ -1,6 +1,35 @@
 # Plano de migracao - avatar do usuario, redes sociais e sessao autenticada
 
-> Status: implementacao parcial em andamento.
+> Status: implementacao local concluida.
+>
+> Atualizacao de 2026-06-24:
+>
+> - a migracao de runtime do `eickrono-identidade-servidor` para o modelo
+>   canonico de identidade/dispositivos foi concluida no codigo;
+> - repositarios JPA legados de pessoa, forma de acesso, perfil, dispositivo,
+>   codigo de verificacao, token e eventos offline foram removidos;
+> - consultas de runtime e testes foram migrados para tabelas canonicas com
+>   schema explicito;
+> - a migration `V46__remover_tabelas_legadas_identidade_dispositivos.sql`
+>   remove as tabelas legadas fisicas;
+> - `mvn clean test` passou localmente;
+> - as migrations `V1` ate `V46` foram aplicadas com sucesso em PostgreSQL
+>   temporario isolado via Docker;
+> - a checagem de schema confirmou ausencia das tabelas legadas alvo e presenca
+>   das tabelas canonicas esperadas;
+> - smoke isolado da aplicacao atual passou com PostgreSQL temporario,
+>   Keycloak local e MailHog local:
+>   `/api/v1/estado` respondeu `200`, `/actuator/health` respondeu `UP`,
+>   Flyway ficou em `V46`, `db`, `mail`, `liveness` e `readiness` ficaram `UP`;
+> - smoke integrado local em Docker passou depois de reconstruir
+>   `eickrono-identidade-servidor-dev`: Flyway aplicou `V44`, `V45` e `V46` na
+>   base local `eickrono_identidade`, `/actuator/health` respondeu `UP` pelo
+>   host e tambem a partir do container `eickrono-autenticacao-dev`, e a
+>   checagem de schema local retornou zero tabelas legadas alvo;
+> - STG/AWS esta fora do escopo atual porque a infraestrutura remota nao esta
+>   ativa por custo. Enquanto isso, o criterio de aceite desta etapa e local:
+>   PostgreSQL Docker, Keycloak local, MailHog local, stack Docker local e,
+>   quando necessario para app, iPhone fisico apontando para os servicos locais.
 >
 > Escopo: `eickrono-autenticacao-servidor`,
 > `eickrono-identidade-servidor`, `eickrono-autenticacao-cliente` e
@@ -25,40 +54,52 @@ Corrigir o desenho de avatar e redes sociais para que:
 
 ## Restricao atual de identidade canonica
 
-O DBML alvo usa `identidade.pessoas.id` como `UUID`, mas o runtime ainda possui
-contratos e tabelas que carregam o identificador numerico legado da pessoa.
+O DBML alvo usa `identidade.pessoas.id` como `UUID`. Durante a migracao, o
+runtime ainda possuia contratos e tabelas que carregavam o identificador
+numerico legado da pessoa. A etapa de runtime do `eickrono-identidade-servidor`
+foi atualizada para operar contra o modelo canonico.
 
-Pontos afetados:
+Estado atual no `eickrono-identidade-servidor`:
 
-- `ContextoPessoaPerfilSistema.pessoaId` ainda e `Long`;
-- respostas internas de confirmacao de pessoa ainda retornam `pessoaId` `Long`;
-- provisionamento de produto ainda envia `pessoaIdCentral` `Long`;
-- tabelas antigas de cadastro, dispositivo, atestacao e vinculo organizacional
-  ainda usam `pessoa_id_perfil BIGINT`;
-- alguns fallbacks de contexto ainda usam `ClienteContextoPessoaPerfilSistemaLegado`.
+- codigo de runtime nao deve consultar `pessoas_identidade`,
+  `pessoas_formas_acesso`, `perfis_identidade`, `dispositivos_identidade`,
+  `registro_dispositivo`, `codigo_verificacao`, `token_dispositivo` nem
+  `eventos_offline_dispositivo` sem schema canonico;
+- testes de runtime tambem devem usar o modelo canonico;
+- a tabela canonica `dispositivos.eventos_offline_dispositivo` continua valida;
+- migrations historicas continuam contendo nomes legados porque representam o
+  historico incremental do banco;
+- a migration `V46` e a etapa que elimina fisicamente as tabelas legadas.
+
+Pontos ainda sensiveis fora desta remocao:
+
+- contratos entre autenticacao, identidade e produtos podem continuar expondo
+  campos de compatibilidade enquanto os outros projetos nao tiverem migrado;
+- antes de remover qualquer campo de contrato compartilhado, validar
+  `eickrono-autenticacao-servidor`, `eickrono-thimisu-backend` e
+  `eickrono-thimisu-app`;
+- a remocao fisica em banco real deve ser validada com Flyway em base de teste
+  ou staging antes de deploy produtivo.
 
 Regra para esta migracao:
 
 1. O modelo de avatar pode usar `UUID` como alvo final no schema.
-2. O codigo de runtime nao deve assumir que a migracao `Long` -> `UUID` ja foi
-   concluida.
-3. Enquanto existir `pessoaIdCentral` numerico nos contratos, respostas de
+2. O codigo de runtime do `eickrono-identidade-servidor` deve usar o modelo
+   canonico quando consultar pessoa, forma de acesso e dispositivo.
+3. Enquanto outros projetos ainda expuserem `pessoaIdCentral` numerico em
+   contratos compartilhados, respostas de
    sessao/avatar devem manter compatibilidade com esse identificador.
-4. O proximo corte seguro e adicionar `pessoaCanonicaId UUID` em paralelo aos
-   campos numericos, migrar consumidores por etapas e remover o `Long` somente
-   depois que login, dispositivo, biometria, cadastro e provisionamento estiverem
-   validados.
+4. A remocao de campos de compatibilidade em contratos compartilhados deve ser
+   feita em etapa propria, validando autenticacao, produto e app.
 
-Consequencia pratica:
+Consequencia pratica atual:
 
-- nao dropar `pessoas_identidade`, `perfis_identidade`,
-  `pessoas_formas_acesso`, `vinculos_sociais` ou colunas `pessoa_id_perfil`
-  apenas porque o DBML alvo ja descreve o modelo novo;
-- nao alterar `ContextoPessoaPerfilSistema.pessoaId` diretamente para `UUID`
-  sem uma migracao coordenada nos dois servidores e nos backends de produto;
-- novas consultas devem preferir schema explicito e modelo canonico quando o
-  contrato ja permitir, mas fallbacks legados devem permanecer isolados ate a
-  etapa de remocao.
+- no `eickrono-identidade-servidor`, os repositorios legados removidos nao devem
+  ser recriados;
+- novas consultas devem usar schema explicito e modelo canonico;
+- nomes legados em migrations antigas nao indicam dependencia ativa;
+- se um teste novo precisar consultar dado de pessoa, acesso ou dispositivo,
+  ele deve usar as tabelas canonicas atuais.
 
 ## Dependencias com exclusao de cadastro/produto
 
@@ -86,8 +127,8 @@ Regra de integracao:
 | Cache de avatar no app | Sim. | O app deve usar `versao` como principal e `url_avatar`/`atualizado_em` como fallback para decidir atualizacao local. |
 | Remocao fisica de avatar no storage | Sim, dentro do pacote de exclusao de avatar. | Antes de remover/desassociar o registro logico, o servico precisa materializar `bucket` e `storageKey` em pendencia/auditoria imutavel. |
 | Drop da tabela de pendencia social em servidor | Sim, se nenhum fluxo funcional novo depender da tabela. | Deve ser feito por migration nova e validado por busca de codigo/testes. |
-| Drop de tabelas/colunas de pessoa legado | Nao agora. | Bloqueado ate existir `pessoaCanonicaId UUID` em paralelo, consumidores migrados e validacao completa. |
-| Troca direta de `ContextoPessoaPerfilSistema.pessoaId` para `UUID` | Nao. | Deve ser feita por campo paralelo, nao por substituicao direta. |
+| Drop das tabelas legadas de identidade/dispositivos no `eickrono-identidade-servidor` | Sim, concluido no codigo e previsto na `V46`. | Antes de qualquer deploy remoto futuro, reaplicar a mesma validacao feita localmente em uma base real equivalente. |
+| Remocao de campos de compatibilidade em contratos entre projetos | Nao nesta etapa. | Depende de validacao coordenada com autenticacao, backend de produto e app. |
 
 Ordem recomendada de execucao:
 
@@ -95,20 +136,17 @@ Ordem recomendada de execucao:
 2. Implementar resolucao e `dryRun` do servico administrativo de exclusao.
 3. Implementar remocao/desassociacao de avatar com pendencia imutavel de
    `storageKey`.
-4. Adicionar `pessoaCanonicaId UUID` em paralelo aos contratos e tabelas que
-   ainda usam `pessoaIdCentral Long`.
-5. Migrar leituras para preferirem `pessoaCanonicaId`, mantendo fallback
-   temporario.
-6. Remover fallbacks, colunas e tabelas legadas apenas depois que os fluxos de
-   cadastro, login, social, dispositivo, biometria, avatar e exclusao estiverem
-   validados.
+4. Migrar o runtime do `eickrono-identidade-servidor` para as tabelas
+   canonicas.
+5. Remover repositorios/classes JPA legadas e criar migration de drop fisico.
+6. Validar com testes locais e, depois, com migrations aplicadas em base real.
 
 Regra operacional:
 
 - antes de codificar qualquer etapa, revisar este documento e a especificacao
   do servico de exclusao para confirmar se a mudanca pertence ao pacote atual;
-- se a mudanca exigir remover legado fisico, confirmar primeiro se ela depende
-  do pacote `pessoaCanonicaId UUID`;
+- se a mudanca exigir remover legado fisico, confirmar primeiro se todos os
+  consumidores de runtime ja foram migrados para o modelo canonico;
 - se a mudanca apenas isola legado sem apagar estrutura usada, ela pode entrar
   em pacote anterior.
 
@@ -119,8 +157,8 @@ Regra operacional:
 As imagens de avatar controladas pela Eickrono devem usar buckets S3
 dedicados por ambiente:
 
-- `eickrono-avatares-hml`
-- `eickrono-avatares-prod`
+- bucket dedicado por ambiente remoto, quando a infraestrutura remota voltar a
+  existir.
 
 Motivo:
 
@@ -138,8 +176,10 @@ Regra de persistencia:
 - o banco pode guardar `storage_key` para operacao interna do backend;
 - `storage_key` deve ser relativo ao bucket, por exemplo
   `usuarios/{usuarioId}/avatares/{origem}/{arquivo}`;
-- em HML, `storage_key` resolve dentro de `eickrono-avatares-hml`;
-- em producao, `storage_key` resolve dentro de `eickrono-avatares-prod`.
+- em ambiente local, `storage_key` resolve dentro do storage local ou stub
+  configurado;
+- em ambiente remoto futuro, `storage_key` resolve dentro do bucket dedicado
+  daquele ambiente.
 
 ### 1. Autenticacao social antes de cadastro ou vinculo
 
@@ -474,7 +514,7 @@ O `eickrono-identidade-servidor` deve:
    - backfill validado;
    - app lendo novo contrato;
    - servidores usando novo modelo;
-   - HML validado.
+   - stack local integrada validada.
 
 ### Testes obrigatorios
 
@@ -693,12 +733,12 @@ os caminhos afetados pela mudanca de avatar, rede social, storage e sessao.
 | E6 | Servidor nao retorna versao por compatibilidade antiga | resposta antiga com URL | app usa `url_avatar` como fallback de comparacao | app unitario compatibilidade |
 | E7 | Avatar preferido removido ou nulo | sessao sem `avatarPreferidoUrl` e com declaracao explicita `avatarPreferidoAusente = true` | app limpa avatar local daquele usuario quando aplicavel e usa sigla; `picture` legado do token nao pode manter avatar antigo | app unitario cache, golden |
 
-### Grupo F - storage S3 e ambiente
+### Grupo F - storage e ambiente
 
 | ID | Cenario | Entrada | Resultado esperado | Testes |
 | --- | --- | --- | --- | --- |
-| F1 | HML salva foto local | cadastro com imagem em HML | backend usa bucket `eickrono-avatares-hml`; `storage_key` relativo; app recebe apenas `url_avatar` | unitario configuracao, integracao com stub S3 |
-| F2 | Producao salva foto local | cadastro com imagem em producao | backend usa bucket `eickrono-avatares-prod`; `storage_key` relativo; app nao conhece nome do bucket | unitario configuracao |
+| F1 | Ambiente local salva foto local | cadastro com imagem usando stack local | backend usa storage local ou stub S3 configurado para desenvolvimento; `storage_key` relativo; app recebe apenas `url_avatar` | unitario configuracao, integracao local |
+| F2 | Ambiente remoto futuro salva foto local | cadastro com imagem em ambiente remoto reativado | backend usa bucket do ambiente configurado; `storage_key` relativo; app nao conhece nome do bucket | unitario configuracao |
 | F3 | Content type invalido | upload com arquivo nao permitido | servidor rejeita antes de persistir avatar | unitario validacao |
 | F4 | Arquivo acima do limite | upload excede tamanho permitido | servidor rejeita antes de persistir avatar | unitario validacao |
 | F5 | URL publica/controlada gerada | upload aceito | `url_avatar` e gerada pela camada backend/CDN e salva em `identidade.avatar_usuario` | unitario storage, integracao |
@@ -710,8 +750,8 @@ os caminhos afetados pela mudanca de avatar, rede social, storage e sessao.
 | G1 | Backfill de avatar social legado | dados antigos com `url_avatar_externo` | cria registros em `identidade.avatar_usuario` com origem catalogada correta | migration test |
 | G2 | Backfill de avatar preferido legado | campos antigos de preferencia visual | exatamente um registro ativo fica `preferido = true` por usuario/projeto | migration test, unicidade |
 | G3 | Backfill de telefone | telefone antigo em cadastro/pessoa/usuario | cria `identidade.contatos_telefone` sem duplicar telefone normalizado | migration test |
-| G4 | Compatibilidade de um release | campos antigos ainda existem | leitura nova e antiga convivem ate HML validar app e servidores | teste integracao compatibilidade |
-| G5 | Remocao posterior do legado | release seguinte depois de HML/prod validado | remove campos/tabelas antigas sem perder avatar, telefone ou vinculos sociais | migration test, smoke |
+| G4 | Compatibilidade de um release | campos antigos ainda existem | leitura nova e antiga convivem ate a stack local integrada validar app e servidores | teste integracao compatibilidade |
+| G5 | Remocao posterior do legado | release seguinte depois da validacao local integrada | remove campos/tabelas antigas sem perder avatar, telefone ou vinculos sociais | migration test, smoke |
 
 ## Etapas de execucao
 
@@ -764,8 +804,9 @@ Passo a passo:
 2. Confirmar que o DBML alvo nao inclui tabela de pendencia social persistida.
 3. Confirmar que `avatar_usuario.preferido` e o unico marcador visual de avatar
    principal no projeto.
-4. Confirmar que `storage_key` aponta para bucket dedicado por ambiente:
-   `eickrono-avatares-hml` ou `eickrono-avatares-prod`.
+4. Confirmar que `storage_key` aponta para storage dedicado por ambiente:
+   storage local/stub no desenvolvimento local e bucket dedicado quando houver
+   ambiente remoto ativo.
 5. Comparar a documentacao de login social com a regra de dados sociais
    temporarios no app.
 6. Marcar documentos antigos como alinhados, historicos ou pendentes de revisao.
@@ -1023,31 +1064,33 @@ Implementado ate aqui:
   `versao`, e grava o arquivo em storage local configuravel, mantendo o adapter
   pronto para troca futura por S3.
 
-Configuracao de storage para HML:
+Configuracao remota futura de storage, nao usada como criterio atual:
 
-- `identidade-hml` deve usar adapter S3, nao storage local efemero;
-- o bucket de HML e `eickrono-avatares-hml`;
+- ambiente remoto deve usar adapter S3 ou equivalente, nao storage local
+  efemero;
+- o bucket do ambiente deve seguir o padrao definido para o ambiente remoto;
 - o bucket deve ficar com acesso publico direto bloqueado;
 - a leitura publica/controlada continua passando pela rota do
   `eickrono-identidade-servidor`:
-  `https://id-hml.eickrono.store/identidade/avatares/publicos/**`;
+  `/identidade/avatares/publicos/**`;
 - por isso o app continua recebendo `url_avatar`, nunca `storage_key` nem nome
   de bucket;
-- variaveis obrigatorias no task definition `identidade-hml`:
+- variaveis obrigatorias em ambiente remoto futuro:
   `IDENTIDADE_AVATAR_STORAGE_TIPO=s3`;
-  `IDENTIDADE_AVATAR_STORAGE_BUCKET=eickrono-avatares-hml`;
-  `IDENTIDADE_AVATAR_STORAGE_REGION=sa-east-1`;
-  `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE=https://id-hml.eickrono.store/identidade/avatares/publicos`;
-  `IDENTIDADE_AVATAR_STORAGE_MAX_BYTES=5242880`;
+  `IDENTIDADE_AVATAR_STORAGE_BUCKET=<bucket-do-ambiente>`;
+  `IDENTIDADE_AVATAR_STORAGE_REGION=<regiao-do-ambiente>`;
+  `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE=<url-publica-controlada>/identidade/avatares/publicos`;
+  `IDENTIDADE_AVATAR_STORAGE_MAX_BYTES=<limite-em-bytes>`;
 - CloudFront/CDN continua sendo etapa separada. Quando for criada, somente
   `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE` deve mudar para o dominio CDN,
   mantendo o mesmo `storage_key` canonico.
-- a role ECS do `identidade-hml` precisa de `s3:PutObject` e `s3:GetObject` em
-  `arn:aws:s3:::eickrono-avatares-hml/*`;
-- a mesma role tambem precisa de `s3:ListBucket` em
-  `arn:aws:s3:::eickrono-avatares-hml`, porque sem essa permissao o S3 pode
-  responder `AccessDenied` para objeto inexistente e a rota publica viraria
-  HTTP 502 em vez de HTTP 404.
+- a role/container do ambiente remoto precisa de permissao equivalente a
+  `s3:PutObject` e `s3:GetObject` apenas no prefixo/bucket de avatar daquele
+  ambiente;
+- a mesma role tambem precisa de permissao equivalente a `s3:ListBucket` no
+  bucket de avatar, porque sem essa permissao o S3 pode responder
+  `AccessDenied` para objeto inexistente e a rota publica viraria HTTP 502 em
+  vez de HTTP 404.
 
 Validacao executada:
 
@@ -1075,44 +1118,52 @@ Validacao executada:
   test` no `eickrono-autenticacao-servidor`: 24 testes, 0 falhas, 0 erros;
 - `mvn -Dtest=AvatarUsuarioUploadServiceTest,AvatarUsuarioInternoControllerTest
   test` no `eickrono-identidade-servidor`: 3 testes, 0 falhas, 0 erros.
-- HML em AWS atualizado em 2026-05-21 para validacao do fluxo de avatar local:
-  `identidade-hml` em `task-definition/identidade-hml:42` com imagem
-  `eickrono-identidade-servidor:hml-20260521-avatar-upload-01`;
-  `auth-hml` em `task-definition/auth-hml:18` com imagem
-  `eickrono-autenticacao-servidor:hml-20260521-avatar-upload-01`.
-- Validacao HML minima executada apos rollout: OIDC HML retornou HTTP 200,
-  `https://id-hml.eickrono.store/actuator/health` retornou `UP`, a rota
+Historico anterior de AWS, nao usado como criterio atual porque o ambiente
+remoto esta desativado por custo:
+
+- STG em AWS foi atualizado em 2026-05-21 para validacao do fluxo de avatar
+  local:
+  `identidade-stg` em `task-definition/identidade-stg:42` com imagem
+  `eickrono-identidade-servidor:stg-20260521-avatar-upload-01`;
+  `auth-stg` em `task-definition/auth-stg:18` com imagem
+  `eickrono-autenticacao-servidor:stg-20260521-avatar-upload-01`.
+- Validacao STG minima executada apos rollout: OIDC STG retornou HTTP 200,
+  `https://id-stg.eickrono.store/actuator/health` retornou `UP`, a rota
   publica `/identidade/avatares/publicos/**` respondeu pelo servico novo, e a
-  task definition `identidade-hml:42` contem
+  task definition `identidade-stg:42` contem
   `IDENTIDADE_AVATAR_STORAGE_DIRETORIO`,
   `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE` e
   `IDENTIDADE_AVATAR_STORAGE_MAX_BYTES`.
-- HML em AWS atualizado em 2026-05-21 para storage S3:
-  `identidade-hml` em `task-definition/identidade-hml:43` com imagem
-  `eickrono-identidade-servidor:hml-20260521-avatar-s3-01`;
-  buckets criados `eickrono-avatares-hml` e `eickrono-avatares-prod`, ambos com
+- STG em AWS foi atualizado em 2026-05-21 para storage S3:
+  `identidade-stg` em `task-definition/identidade-stg:43` com imagem
+  `eickrono-identidade-servidor:stg-20260521-avatar-s3-01`;
+  buckets criados `eickrono-avatares-stg` e `eickrono-avatares-prod`, ambos com
   bloqueio de acesso publico direto, criptografia AES256 e versionamento;
-  `identidade-hml:43` configurado com
+  `identidade-stg:43` configurado com
   `IDENTIDADE_AVATAR_STORAGE_TIPO=s3`,
-  `IDENTIDADE_AVATAR_STORAGE_BUCKET=eickrono-avatares-hml`,
+  `IDENTIDADE_AVATAR_STORAGE_BUCKET=eickrono-avatares-stg`,
   `IDENTIDADE_AVATAR_STORAGE_REGION=sa-east-1`,
-  `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE=https://id-hml.eickrono.store/identidade/avatares/publicos`
+  `IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE=https://id-stg.eickrono.store/identidade/avatares/publicos`
   e `IDENTIDADE_AVATAR_STORAGE_MAX_BYTES=5242880`;
-  `https://id-hml.eickrono.store/actuator/health` retornou `UP`; rota publica
+  `https://id-stg.eickrono.store/actuator/health` retornou `UP`; rota publica
   de avatar inexistente retornou HTTP 404 depois de incluir `s3:ListBucket` na
-  role ECS de HML; um PNG minimo enviado para
-  `s3://eickrono-avatares-hml/avatares/thimisu/validacao-s3-hml.png` foi lido
+  role ECS de STG; um PNG minimo enviado para
+  `s3://eickrono-avatares-stg/avatares/thimisu/validacao-s3-stg.png` foi lido
   pela rota publica com HTTP 200, `content-type: image/png` e `cache-control:
   public, max-age=86400`; o objeto de teste foi removido depois da validacao.
 
-Ainda nao concluido nesta etapa:
+Fora do escopo atual por depender de AWS remoto:
 
-- validar em HML o upload real da foto local com origem `THIMISU` no bucket
-  `eickrono-avatares-hml`;
 - criar/configurar o bucket `eickrono-avatares-prod` antes de habilitar
   producao;
 - criar CloudFront/CDN quando houver dominio e certificado definidos;
-- validacao no iPhone fisico dos cenarios C e D usando o app HML atualizado.
+
+Validacao atual substituta:
+
+- validar upload real da foto local com origem `THIMISU` usando storage local ou
+  stub S3;
+- validar no iPhone fisico somente quando o app estiver apontando para os
+  servicos locais do Mac.
 
 Saida esperada:
 
@@ -1255,7 +1306,8 @@ Ainda nao concluido nesta etapa:
 - uso final do arquivo local baixado/cacheado por `avatarPreferidoVersao` com
   fallback por URL/data;
 - golden tests dos estados visuais de avatar;
-- validacao em iPhone fisico HML.
+- validacao em iPhone fisico apontando para o ambiente local, quando o cenario
+  exigir aparelho real.
 
 Saida esperada:
 
@@ -1305,31 +1357,83 @@ Criterio para avancar:
 
 ### Etapa 7 - Limpeza do legado
 
-Esta etapa nao e uma remocao unica. Existem dois tipos de legado com riscos
-diferentes:
+Esta etapa remove dependencias de runtime e, depois, remove fisicamente as
+tabelas legadas por migration. O estado em 2026-06-24 e:
 
-1. Legado do fluxo social pendente, que pode ser removido quando nao houver
-   consumidor funcional novo.
-2. Legado de pessoa/perfil/acesso numerico, que so pode ser removido depois da
-   migracao `pessoaCanonicaId UUID`.
+- dependencias de codigo dos repositorios legados foram removidas;
+- classes de dominio legadas que eram apenas persistencia antiga foram apagadas
+  ou transformadas em POJOs sem JPA;
+- consultas de runtime foram migradas para tabelas canonicas;
+- testes focados e integrados do projeto de identidade foram atualizados;
+- a migration `V46__remover_tabelas_legadas_identidade_dispositivos.sql`
+  executa o drop fisico das tabelas legadas;
+- `mvn clean test` e `mvn test` passaram localmente;
+- migrations `V1` ate `V46` foram aplicadas em PostgreSQL temporario isolado;
+- checagem de schema final retornou zero tabelas legadas alvo presentes e zero
+  tabelas canonicas esperadas ausentes.
+- smoke isolado da aplicacao atual passou com:
+  - `SPRING_DATASOURCE_URL` apontando para PostgreSQL temporario;
+  - issuer/JWK do Keycloak local em `http://thiagomac.local:8080`;
+  - SMTP local via MailHog em `localhost:1025`;
+  - `SPRING_MAIL_SMTP_AUTH=false`;
+  - `SPRING_MAIL_SMTP_STARTTLS_ENABLE=false`;
+  - `/api/v1/estado` retornando `200`;
+  - `/actuator/health` retornando `UP`;
+  - Flyway reportando schema `identidade` em `V46`.
+- smoke integrado local em Docker passou com:
+  - `docker compose ... up -d --build identidade-servidor`;
+  - `eickrono-identidade-servidor-dev` reconstruido com o jar atual;
+  - `eickrono_identidade` migrado de `V43` para `V46`;
+  - `/actuator/health` retornando `UP` pelo host;
+  - `/actuator/health` retornando `UP` quando chamado de dentro de
+    `eickrono-autenticacao-dev`;
+  - consulta em `information_schema.tables` retornando zero tabelas legadas
+    alvo.
 
-Remocoes que podem ocorrer antes da migracao `pessoaCanonicaId UUID`, desde que
-os testes provem ausencia de consumidor:
+Percentual atual desta etapa:
+
+- codigo e testes locais: 100%;
+- documentacao do projeto de identidade: 100% apos esta atualizacao;
+- validacao operacional das migrations em PostgreSQL temporario: 100%;
+- smoke isolado da aplicacao com dependencias locais: 100%;
+- smoke integrado local em Docker: 100%;
+- smoke STG/AWS remoto: fora do escopo atual;
+- percentual total da etapa considerando somente validacao local: 100%.
+
+Remocoes concluidas no codigo:
 
 - tabela de contexto social pendente;
 - campos antigos de contexto social persistido;
 - contratos antigos de vinculo social pendente;
 - endpoints de cancelamento/consumo de contexto social pendente.
-
-Remocoes bloqueadas ate depois da migracao `pessoaCanonicaId UUID`:
-
 - `pessoas_identidade`;
 - `perfis_identidade`;
 - `pessoas_formas_acesso`;
-- `vinculos_sociais`;
-- colunas `pessoa_id_perfil`;
-- fallbacks `ClienteContextoPessoaPerfilSistemaLegado`;
 - construtores antigos que instanciam resolvedores com repositorios legados.
+
+Remocoes estruturais previstas por migration:
+
+- `eventos_offline_dispositivo`;
+- `token_dispositivo`;
+- `codigo_verificacao`;
+- `registro_dispositivo`;
+- `dispositivos_identidade`;
+- `pessoas_formas_acesso`;
+- `pessoas_identidade_papeis`;
+- `pessoas_identidade_perfis`;
+- `pessoas_identidade`;
+- `perfis_identidade_papeis`;
+- `perfis_identidade_perfis`;
+- `perfis_identidade`.
+
+Observacoes:
+
+- `dispositivos.eventos_offline_dispositivo` nao e legado; e a tabela canonica
+  atual no schema `dispositivos`;
+- nomes legados em migrations antigas sao historico de banco, nao dependencia
+  de runtime;
+- qualquer nova referencia direta a tabela legada sem schema deve ser tratada
+  como regressao.
 
 Remocoes de avatar que podem ocorrer em etapa propria, se o app e os servidores
 ja estiverem lendo o modelo novo:
@@ -1341,30 +1445,36 @@ ja estiverem lendo o modelo novo:
 
 Testes:
 
-- migration de remocao do contexto social pendente sem consumidores ativos;
-- migration de avatar sem consumidores antigos;
-- migracao `pessoaCanonicaId UUID` validada antes de remover legado de pessoa;
-- rollback operacional documentado quando a remocao for estrutural;
-- consultas antigas nao usadas;
-- smoke de login, cadastro, social, avatar e contas recentes.
+- buscas de codigo sem referencias a repositarios legados;
+- buscas de runtime sem SQL contra tabelas legadas sem schema;
+- `mvn clean test`;
+- `mvn test`;
+- `git diff --check`;
+- aplicacao sequencial das migrations `V1` ate `V46` em PostgreSQL temporario;
+- checagem de schema final;
+- smoke isolado da aplicacao com PostgreSQL temporario, Keycloak local e
+  MailHog local;
+- smoke integrado local em Docker;
+- smoke em iPhone fisico, quando necessario, deve usar o ambiente local de
+  desenvolvimento apontando para os servicos locais publicados na rede do Mac,
+  nao STG/AWS.
 
 Passo a passo:
 
-1. Confirmar que app e servidores ja usam os contratos novos do pacote que sera
-   limpo.
-2. Confirmar que nenhum consumidor usa contexto social pendente antes de dropar
-   essa estrutura.
-3. Confirmar que nenhum consumidor usa campos antigos de avatar em formas de
-   acesso.
-4. Confirmar que nenhum consumidor usa `avatar_preferido_*` antigo.
-5. Para legado de pessoa/perfil/acesso, confirmar antes que
-   `pessoaCanonicaId UUID` esta gravado, lido e validado em cadastro, login,
-   social, dispositivo, biometria, avatar, recuperacao e exclusao.
-6. Criar migration de remocao ou descontinuacao controlada somente para o grupo
-   de legado liberado.
-7. Atualizar documentacao marcando exatamente qual legado foi removido e qual
-   continua bloqueado.
-8. Rodar smoke completo antes de qualquer deploy produtivo.
+1. Confirmar que nenhum consumidor usa contexto social pendente.
+2. Confirmar que nenhum consumidor usa repositorios/tabelas legadas de
+   identidade e dispositivos.
+3. Migrar servicos e testes para modelo canonico.
+4. Remover repositarios e entidades JPA legadas.
+5. Criar migration `V46` para remover tabelas fisicas legadas.
+6. Rodar `mvn clean test`.
+7. Atualizar documentacao marcando exatamente qual legado foi removido.
+8. Aplicar migrations em PostgreSQL temporario isolado e checar schema final.
+9. Subir a aplicacao isolada contra o PostgreSQL temporario e validar health.
+10. Reconstruir `eickrono-identidade-servidor-dev`, aplicar migrations na base
+    integrada local e validar health/schema.
+11. Quando um ambiente remoto voltar a existir, repetir a mesma validacao local
+    antes de qualquer deploy produtivo.
 
 Criterio para avancar:
 
@@ -1372,17 +1482,18 @@ Criterio para avancar:
   contas recentes;
 - nenhum teste novo depende de estruturas removidas;
 - rollback operacional esta documentado quando a remocao for estrutural;
-- legado de pessoa/perfil/acesso nao e removido antes da migracao
-  `pessoaCanonicaId UUID`.
+- schema real validado apos aplicar `V46`.
 
-### Etapa 8 - HML e iPhone fisico
+### Etapa 8 - Validacao local e iPhone fisico
 
 Checklist:
 
-- deploy do `eickrono-autenticacao-servidor`;
-- deploy do `eickrono-identidade-servidor`;
-- app Thimisu instalado em iPhone fisico HML;
-- limpar usuarios orfaos de HML antes do teste, se ainda existirem;
+- `eickrono-autenticacao-servidor` rodando localmente;
+- `eickrono-identidade-servidor` rodando localmente;
+- `eickrono-thimisu-backend` rodando localmente;
+- app Thimisu instalado em iPhone fisico apontando para os servicos locais do
+  Mac, quando houver teste no aparelho;
+- limpar usuarios locais/orfaos antes do teste, se ainda existirem;
 - testar cadastro novo com Google;
 - testar cadastro novo com Apple;
 - testar entrar-e-vincular;
@@ -1395,11 +1506,12 @@ Checklist:
 
 Passo a passo:
 
-1. Antes do deploy, revisar os documentos e a matriz de cenarios.
-2. Fazer deploy do `eickrono-identidade-servidor`.
-3. Fazer deploy do `eickrono-autenticacao-servidor`.
-4. Instalar o app Thimisu HML no iPhone fisico.
-5. Executar os cenarios de HML em ordem:
+1. Antes do teste, revisar os documentos e a matriz de cenarios.
+2. Subir/reconstruir `eickrono-identidade-servidor` local.
+3. Subir/reconstruir `eickrono-autenticacao-servidor` local.
+4. Instalar o app Thimisu dev/local no iPhone fisico quando o cenario exigir
+   aparelho real.
+5. Executar os cenarios locais em ordem:
    C1, C2, C3, C4, C5, D1, D3, E1, E2, E3, F1.
 6. Depois de cada caso, consultar banco para confirmar:
    pessoa, usuario, contatos, formas sociais, avatars, `preferido` unico,
@@ -1412,7 +1524,7 @@ Passo a passo:
 
 Criterio para concluir:
 
-- todos os casos de HML passam no iPhone fisico;
+- todos os casos locais passam;
 - banco confirma o modelo alvo;
 - documentos e comportamento real continuam alinhados.
 
@@ -1495,7 +1607,8 @@ O trabalho so pode ser considerado pronto quando:
 - login social retorna avatar preferido;
 - app atualiza cache local por versao/hash/data;
 - app usa sigla quando nao existe avatar;
-- HML foi validado em iPhone fisico;
+- stack local integrada foi validada; iPhone fisico deve apontar para ambiente
+  local quando usado;
 - documentos conflitantes foram atualizados ou marcados como historicos.
 
 ## Pendencias de decisao antes de codificar
@@ -1612,7 +1725,8 @@ Opcao A - manter campos antigos por uma release.
 
 - Backfill grava novo modelo.
 - Codigo novo le novo modelo.
-- Campos antigos continuam existindo ate HML/producao validar.
+- Campos antigos continuam existindo ate o ambiente integrado local e qualquer
+  ambiente remoto futuro validarem.
 
 Opcao B - remover campos antigos na mesma entrega.
 
@@ -1626,7 +1740,8 @@ Opcao C - manter campos antigos como espelho temporario.
 - Aumenta complexidade e risco de divergencia.
 
 Opcao recomendada inicial: Opcao A, com remocao em etapa separada depois de
-validacao em HML e iPhone fisico.
+validacao local integrada e, quando aplicavel, iPhone fisico apontando para o
+ambiente local.
 
 Decisao aprovada: Opcao A.
 

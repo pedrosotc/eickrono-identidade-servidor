@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Validar em HML, pelo app Thimisu em iPhone fisico, os fluxos alterados de:
+Validar em STG, pelo app Thimisu em iPhone fisico, os fluxos alterados de:
 
 - cadastro comum;
 - cadastro iniciado por rede social;
@@ -23,13 +23,13 @@ em cenarios anteriores.
 
 | Sistema | Ambiente | Papel no teste |
 | --- | --- | --- |
-| App Thimisu | iPhone fisico HML | Executa cadastro, login, social, avatar e biometria |
-| eickrono-autenticacao-servidor | HML | Recebe fluxos publicos, valida social, cria sessao e envia avatar para identidade |
-| eickrono-identidade-servidor | HML | Persiste pessoa, avatar, upload e dados canonicos de identidade |
-| Keycloak | HML | Autorizacao e identidade social ja vinculada |
-| S3 | `eickrono-avatares-hml` | Armazenamento de avatar enviado pelo usuario |
+| App Thimisu | iPhone fisico STG | Executa cadastro, login, social, avatar e biometria |
+| eickrono-autenticacao-servidor | STG | Recebe fluxos publicos, valida social, cria sessao e envia avatar para identidade |
+| eickrono-identidade-servidor | STG | Persiste pessoa, avatar, upload e dados canonicos de identidade |
+| Keycloak | STG | Autorizacao e identidade social ja vinculada |
+| S3 | `eickrono-avatares-stg` | Armazenamento de avatar enviado pelo usuario |
 
-## Decisao sobre base HML antes do QA
+## Decisao sobre base STG antes do QA
 
 Base suja pode invalidar o teste. Versoes antigas podem ter deixado:
 
@@ -44,8 +44,8 @@ Base suja pode invalidar o teste. Versoes antigas podem ter deixado:
 
 | Opcao | Quando usar | Risco | Recomendacao |
 | --- | --- | --- | --- |
-| A - Apagar HML inteiro | Quando HML e descartavel para todos | Alto | Usar somente com aprovacao explicita |
-| B - Limpeza seletiva dos usuarios QA | Quando existem outros testes em HML | Medio | Preferida para este roteiro |
+| A - Apagar STG inteiro | Quando STG e descartavel para todos | Alto | Usar somente com aprovacao explicita |
+| B - Limpeza seletiva dos usuarios QA | Quando existem outros testes em STG | Medio | Preferida para este roteiro |
 | C - Usar e-mails totalmente novos | Quando nao ha acesso seguro ao banco | Baixo | Boa para smoke, mas nao valida sujeira antiga |
 
 Decisao recomendada para esta rodada:
@@ -54,7 +54,7 @@ Decisao recomendada para esta rodada:
 2. Reinstalar o app no iPhone antes do C01.
 3. Manter uma rodada final com base suja controlada para validar migracao.
 
-Nao apagar HML inteiro sem confirmacao explicita.
+Nao apagar STG inteiro sem confirmacao explicita.
 
 ## Massa de dados de QA
 
@@ -124,10 +124,10 @@ Executar antes do QA manual.
 
 | Ordem | Acao | Resultado esperado |
 | --- | --- | --- |
-| P01 | Confirmar `identidade-hml` atualizado | ECS `COMPLETED` e `/api/v1/estado` HTTP 200 |
-| P02 | Confirmar `auth-hml` atualizado | ECS `COMPLETED` e runtime HTTP 200 |
-| P03 | Confirmar app HML instalado no iPhone fisico | App abre no aparelho |
-| P04 | Confirmar bucket `eickrono-avatares-hml` acessivel | Upload de avatar nao falha por permissao |
+| P01 | Confirmar `identidade-stg` atualizado | ECS `COMPLETED` e `/api/v1/estado` HTTP 200 |
+| P02 | Confirmar `auth-stg` atualizado | ECS `COMPLETED` e runtime HTTP 200 |
+| P03 | Confirmar app STG instalado no iPhone fisico | App abre no aparelho |
+| P04 | Confirmar bucket `eickrono-avatares-stg` acessivel | Upload de avatar nao falha por permissao |
 | P05 | Confirmar logs CloudWatch dos dois servidores | Busca por `qa_` retorna eventos quando fluxo roda |
 | P06 | Reinstalar app no iPhone | Cache local inicia limpo |
 | P07 | Fazer limpeza seletiva da massa QA | Usuarios QA iniciam sem dados conflitantes |
@@ -229,12 +229,12 @@ avatar e que o app usa sigla do usuario.
 
 Pre-condicao:
 
-QA-A nao existe na base HML.
+QA-A nao existe na base STG.
 
 Passos:
 
 1. Apagar o app do iPhone.
-2. Instalar a build HML atualizada.
+2. Instalar a build STG atualizada.
 3. Abrir o app.
 4. Na tela de login, tocar em `Ainda nao possui conta? Cadastre-se`.
 5. Preencher usuario de QA-A.
@@ -272,7 +272,7 @@ na sessao.
 
 Pre-condicao:
 
-QA-B nao existe na base HML.
+QA-B nao existe na base STG.
 
 Passos:
 
@@ -291,7 +291,7 @@ Esperado:
 
 - app envia um avatar de origem `THIMISU`;
 - autenticacao-servidor envia upload para identidade;
-- identidade grava arquivo no S3 HML;
+- identidade grava arquivo no S3 STG;
 - sessao retorna avatar preferido com URL e versao/hash/data;
 - app mostra foto local.
 
@@ -317,7 +317,7 @@ quando o cadastro e concluido.
 
 Pre-condicao:
 
-QA-C nao existe na base HML e o e-mail social usado nao pertence a conta local.
+QA-C nao existe na base STG e o e-mail social usado nao pertence a conta local.
 Nesta rodada, usar Apple QA 01 para validar o caminho social sem foto social.
 
 Passos:
@@ -366,7 +366,7 @@ social fica preferido.
 
 Pre-condicao:
 
-QA-D nao existe na base HML. Nesta rodada, usar Google QA 01 porque este
+QA-D nao existe na base STG. Nesta rodada, usar Google QA 01 porque este
 cenario precisa validar foto social.
 
 Passos:
@@ -405,7 +405,7 @@ fica como avatar preferido.
 
 Pre-condicao:
 
-QA-E nao existe na base HML. Nesta rodada, usar Google QA 02 para separar este
+QA-E nao existe na base STG. Nesta rodada, usar Google QA 02 para separar este
 cadastro do Google QA 01 usado em C04/C14.
 
 Passos:
@@ -751,7 +751,7 @@ Nenhuma.
 Passos:
 
 1. Abrir tela de login.
-2. Desativar internet do iPhone ou bloquear acesso aos endpoints HML.
+2. Desativar internet do iPhone ou bloquear acesso aos endpoints STG.
 3. Tocar em Google ou Apple.
 4. Observar mensagem no app.
 5. Reativar rede.
@@ -902,7 +902,7 @@ Logs obrigatorios:
 
 ## Consultas SQL de apoio
 
-Adaptar nomes de schema conforme o banco HML em uso.
+Adaptar nomes de schema conforme o banco STG em uso.
 
 ```sql
 -- Deve existir no maximo um avatar preferido por usuario_cliente.
@@ -939,7 +939,7 @@ ORDER BY avatar.atualizado_em DESC;
 
 ```sql
 -- Nao deve haver conta recente valida sem usuario no app.
--- Esta validacao e local no SQLite/Drift do app, nao no banco HML.
+-- Esta validacao e local no SQLite/Drift do app, nao no banco STG.
 -- Se QA encontrar usuario nulo no cache local, coletar log
 -- qa_conta_local_cache_salvo e abrir bug de contrato/cache.
 ```

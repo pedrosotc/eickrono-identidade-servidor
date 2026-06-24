@@ -1,12 +1,11 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -15,10 +14,8 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
@@ -36,34 +33,25 @@ public class TokenDispositivoService {
     private static final Logger LOGGER = LoggerFactory.getLogger(TokenDispositivoService.class);
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final TokenDispositivoRepositorio tokenRepositorio;
+    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
     private final DispositivoProperties dispositivoProperties;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Base64.Encoder base64Encoder = Base64.getUrlEncoder().withoutPadding();
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
-    public TokenDispositivoService(TokenDispositivoRepositorio tokenRepositorio,
+    public TokenDispositivoService(DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
                                    DispositivoProperties dispositivoProperties,
-                                   Clock clock,
-                                   SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
-        this.tokenRepositorio = tokenRepositorio;
+                                   Clock clock) {
+        this.dispositivoCanonicoJdbc = Objects.requireNonNull(dispositivoCanonicoJdbc, "dispositivoCanonicoJdbc é obrigatório");
         this.dispositivoProperties = dispositivoProperties;
         this.clock = clock;
-        this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
-    }
-
-    public TokenDispositivoService(final TokenDispositivoRepositorio tokenRepositorio,
-                                   final DispositivoProperties dispositivoProperties,
-                                   final Clock clock) {
-        this(tokenRepositorio, dispositivoProperties, clock, null);
     }
 
     @Transactional
     public TokenEmitido emitirToken(RegistroDispositivo registro,
-                                    DispositivoIdentidade dispositivo,
+                                    DispositivoCanonico dispositivo,
                                     String usuarioSub) {
         Objects.requireNonNull(registro, "registro é obrigatório");
         Objects.requireNonNull(dispositivo, "dispositivo é obrigatório");
@@ -76,19 +64,12 @@ public class TokenDispositivoService {
         String tokenClaro = gerarTokenClaro();
         String hash = gerarHashToken(tokenClaro);
 
-        TokenDispositivo entidade = new TokenDispositivo(
-                UUID.randomUUID(),
+        TokenDispositivoCanonico entidade = dispositivoCanonicoJdbc.emitirToken(
                 registro,
                 dispositivo,
                 hash,
-                StatusTokenDispositivo.ATIVO,
                 agora,
-                expiraEm
-        );
-        tokenRepositorio.save(entidade);
-        dispositivo.registrarTokenEmitido(agora);
-        sincronizarDispositivoSeConfigurado(dispositivo);
-        sincronizarTokenSeConfigurado(entidade);
+                expiraEm);
 
         LOGGER.info("Token de dispositivo emitido para usuarioSub={} registro={} fingerprint={}",
                 usuarioSub, registro.getId(), registro.getFingerprint());
@@ -99,24 +80,18 @@ public class TokenDispositivoService {
     @Transactional
     public void revogarTokensAtivos(String usuarioSub, MotivoRevogacaoToken motivo) {
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        List<TokenDispositivo> ativos = tokenRepositorio.findByUsuarioSubAndStatus(
-                usuarioSub,
-                StatusTokenDispositivo.ATIVO);
-        for (TokenDispositivo token : ativos) {
-            token.revogar(motivo, agora);
-            sincronizarTokenSeConfigurado(token);
-            LOGGER.info("Token de dispositivo revogado. usuarioSub={} tokenId={} motivo={}",
-                    usuarioSub, token.getId(), motivo);
-        }
+        dispositivoCanonicoJdbc.revogarTokensAtivos(usuarioSub, motivo, agora);
+        LOGGER.info("Tokens de dispositivo ativos revogados. usuarioSub={} motivo={}", usuarioSub, motivo);
     }
 
-    public Optional<TokenDispositivo> validarTokenAtivo(String usuarioSub, String tokenClaro) {
-        return validarToken(usuarioSub, tokenClaro)
-                .expiraEmOpt()
-                .flatMap(expiraEm -> tokenRepositorio.findByUsuarioSubAndTokenHashAndStatus(
+    public Optional<TokenDispositivoCanonico> validarTokenAtivo(String usuarioSub, String tokenClaro) {
+        if (!StringUtils.hasText(tokenClaro)) {
+            return Optional.empty();
+        }
+        return dispositivoCanonicoJdbc.buscarTokenPorUsuarioHashEStatus(
                         usuarioSub,
                         gerarHashToken(tokenClaro),
-                        StatusTokenDispositivo.ATIVO))
+                        StatusTokenDispositivo.ATIVO)
                 .filter(token -> token.estaAtivo(OffsetDateTime.now(clock)));
     }
 
@@ -125,20 +100,20 @@ public class TokenDispositivoService {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.AUSENTE, null);
         }
         String hash = gerarHashToken(tokenClaro);
-        Optional<TokenDispositivo> tokenOpt = tokenRepositorio.findByUsuarioSubAndTokenHash(usuarioSub, hash);
+        Optional<TokenDispositivoCanonico> tokenOpt = dispositivoCanonicoJdbc.buscarTokenPorUsuarioHash(usuarioSub, hash);
         if (tokenOpt.isEmpty()) {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.INVALIDO, null);
         }
 
-        TokenDispositivo token = tokenOpt.orElseThrow();
+        TokenDispositivoCanonico token = tokenOpt.orElseThrow();
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        if (token.getStatus() == StatusTokenDispositivo.REVOGADO) {
-            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.REVOGADO, token.getExpiraEm());
+        if (token.status() == StatusTokenDispositivo.REVOGADO) {
+            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.REVOGADO, token.expiraEm());
         }
         if (!token.estaAtivo(agora)) {
-            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.EXPIRADO, token.getExpiraEm());
+            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.EXPIRADO, token.expiraEm());
         }
-        return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.getExpiraEm());
+        return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.expiraEm());
     }
 
     public ResultadoValidacaoTokenDispositivo validarTokenSemUsuario(String tokenClaro) {
@@ -146,20 +121,26 @@ public class TokenDispositivoService {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.AUSENTE, null);
         }
         String hash = gerarHashToken(tokenClaro);
-        Optional<TokenDispositivo> tokenOpt = tokenRepositorio.findByTokenHash(hash);
+        Optional<TokenDispositivoCanonico> tokenOpt = dispositivoCanonicoJdbc.buscarTokenPorHash(hash);
         if (tokenOpt.isEmpty()) {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.INVALIDO, null);
         }
 
-        TokenDispositivo token = tokenOpt.orElseThrow();
+        TokenDispositivoCanonico token = tokenOpt.orElseThrow();
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        if (token.getStatus() == StatusTokenDispositivo.REVOGADO) {
-            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.REVOGADO, token.getExpiraEm());
+        if (token.status() == StatusTokenDispositivo.REVOGADO) {
+            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.REVOGADO, token.expiraEm());
         }
         if (!token.estaAtivo(agora)) {
-            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.EXPIRADO, token.getExpiraEm());
+            return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.EXPIRADO, token.expiraEm());
         }
-        return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.getExpiraEm());
+        return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.expiraEm());
+    }
+
+    @Transactional
+    public void revogarToken(final TokenDispositivoCanonico token,
+                             final MotivoRevogacaoToken motivo) {
+        dispositivoCanonicoJdbc.revogarToken(token, motivo, OffsetDateTime.now(clock));
     }
 
     private String gerarTokenClaro() {
@@ -183,18 +164,6 @@ public class TokenDispositivoService {
         }
     }
 
-    private void sincronizarDispositivoSeConfigurado(final DispositivoIdentidade dispositivo) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarDispositivoIdentidade(dispositivo);
-        }
-    }
-
-    private void sincronizarTokenSeConfigurado(final TokenDispositivo token) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarTokenDispositivo(token);
-        }
-    }
-
-    public record TokenEmitido(String tokenClaro, TokenDispositivo entidade) {
+    public record TokenEmitido(String tokenClaro, TokenDispositivoCanonico entidade) {
     }
 }

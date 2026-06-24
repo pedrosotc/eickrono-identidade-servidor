@@ -35,7 +35,7 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
     @DisplayName("deve materializar pendencias para avatares controlados por storage")
     void deveMaterializarPendenciasParaAvataresControladosPorStorage() {
         AvatarStorageProperties storageProperties = new AvatarStorageProperties();
-        storageProperties.setBucket("eickrono-avatares-hml");
+        storageProperties.setBucket("eickrono-avatares-stg");
         AvatarRemocaoProperties remocaoProperties = new AvatarRemocaoProperties();
         remocaoProperties.setPendenciaRetencaoDias(15);
         PendenciaRemocaoAvatarUsuarioService service = new PendenciaRemocaoAvatarUsuarioService(
@@ -71,7 +71,7 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
         ArgumentCaptor<MapSqlParameterSource> captor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
         verify(jdbcTemplate).update(anyString(), captor.capture());
         MapSqlParameterSource parametros = captor.getValue();
-        assertThat(parametros.getValue("bucket")).isEqualTo("eickrono-avatares-hml");
+        assertThat(parametros.getValue("bucket")).isEqualTo("eickrono-avatares-stg");
         assertThat(parametros.getValue("status")).isEqualTo("PENDENTE");
         assertThat(parametros.getValue("produto")).isEqualTo("THIMISU");
         assertThat(parametros.getValue("avatarId")).isEqualTo(avatarId);
@@ -103,7 +103,7 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
     @DisplayName("deve rejeitar storage key fora do namespace de avatares")
     void deveRejeitarStorageKeyForaDoNamespaceDeAvatares() {
         AvatarStorageProperties storageProperties = new AvatarStorageProperties();
-        storageProperties.setBucket("eickrono-avatares-hml");
+        storageProperties.setBucket("eickrono-avatares-stg");
         AvatarRemocaoProperties remocaoProperties = new AvatarRemocaoProperties();
         PendenciaRemocaoAvatarUsuarioService service = new PendenciaRemocaoAvatarUsuarioService(
                 jdbcTemplate,

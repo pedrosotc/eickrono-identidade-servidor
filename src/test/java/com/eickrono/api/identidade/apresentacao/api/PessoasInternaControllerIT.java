@@ -10,13 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.eickrono.api.identidade.AplicacaoApiIdentidade;
 import com.eickrono.api.identidade.aplicacao.servico.ProvisionamentoIdentidadeService;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,7 +37,7 @@ class PessoasInternaControllerIT {
     private ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
 
     @Autowired
-    private PessoaRepositorio pessoaRepositorio;
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void deveConfirmarPessoaDeCadastroPendentePorChamadaInterna() throws Exception {
@@ -65,9 +65,7 @@ class PessoasInternaControllerIT {
                 .andExpect(jsonPath("$.sub").value("sub-pessoa-interna-001"))
                 .andExpect(jsonPath("$.emailPrincipal").value("confirmado@eickrono.com"));
 
-        assertThat(pessoaRepositorio.findBySub("sub-pessoa-interna-001"))
-                .get()
-                .extracting(Pessoa::getEmail)
+        assertThat(emailPrincipalPorSub("sub-pessoa-interna-001"))
                 .isEqualTo("confirmado@eickrono.com");
     }
 
@@ -93,5 +91,19 @@ class PessoasInternaControllerIT {
                 .subject("service-account-eickrono-autenticacao-interno")
                 .claim("azp", "eickrono-autenticacao-interno")
                 .claim("preferred_username", "service-account-eickrono-autenticacao-interno"));
+    }
+
+    private String emailPrincipalPorSub(final String sub) {
+        return jdbcTemplate.queryForObject("""
+                        SELECT ce.email_normalizado
+                        FROM autenticacao.usuarios u
+                        JOIN identidade.contatos_email ce
+                          ON ce.pessoa_id = u.pessoa_id
+                         AND ce.principal IS TRUE
+                        WHERE u.sub_remoto = ?
+                        LIMIT 1
+                        """,
+                String.class,
+                sub);
     }
 }

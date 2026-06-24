@@ -1,7 +1,7 @@
-# Guia de Acesso ao Swagger em Dev e HML
+# Guia de Acesso ao Swagger em Dev e STG
 
 Este guia resume como abrir o Swagger/OpenAPI do `eickrono-identidade-servidor`
-em `dev` e `hml`.
+em `dev` e `stg`.
 
 ## 1. Dev local
 
@@ -18,7 +18,7 @@ em `dev` e `hml`.
 - em `dev`, o Swagger fica liberado para uso local;
 - nao exige `Basic Auth`.
 
-## 2. HML local
+## 2. STG
 
 ### 2.1 Swagger UI
 
@@ -33,15 +33,15 @@ em `dev` e `hml`.
 - usuario: `swagger`
 - senha: `Sw9@Qm2!Tx7#Lp4$Vz8Kr`
 
-## 3. HML publico na AWS
+## 3. STG publico na AWS
 
 ### 3.1 Swagger UI
 
-- `https://id-hml.eickrono.store/swagger-ui/index.html`
+- `https://id-stg.eickrono.store/swagger-ui/index.html`
 
 ### 3.2 OpenAPI JSON
 
-- `https://id-hml.eickrono.store/v3/api-docs`
+- `https://id-stg.eickrono.store/v3/api-docs`
 
 ### 3.3 Credenciais
 
@@ -50,7 +50,7 @@ em `dev` e `hml`.
 
 ### 3.4 Comportamento atual esperado
 
-No `hml` publico, o Swagger esta:
+No `stg` publico, o Swagger esta:
 
 - habilitado;
 - protegido por `Basic Auth`;
@@ -65,6 +65,6 @@ Entao, na pratica:
 
 | Ambiente | Swagger UI | OpenAPI JSON | Credencial |
 | --- | --- | --- | --- |
-| `dev` local | `http://localhost:8081/swagger-ui/index.html` | `http://localhost:8081/v3/api-docs` | nao exige |
-| `hml` local | `http://localhost:18081/swagger-ui/index.html` | `http://localhost:18081/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` |
-| `hml` publico | `https://id-hml.eickrono.store/swagger-ui/index.html` | `https://id-hml.eickrono.store/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` + IP permitido |
+| `dev` via compose | `http://localhost:8081/swagger-ui/index.html` | `http://localhost:8081/v3/api-docs` | nao exige |
+| `stg` via compose | `http://localhost:18081/swagger-ui/index.html` | `http://localhost:18081/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` |
+| `stg` publico | `https://id-stg.eickrono.store/swagger-ui/index.html` | `https://id-stg.eickrono.store/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` + IP permitido |

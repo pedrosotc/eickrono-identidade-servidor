@@ -15,14 +15,17 @@ import com.eickrono.api.identidade.AplicacaoApiIdentidade;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
 import com.eickrono.api.identidade.aplicacao.servico.AutenticacaoSessaoInternaServico;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
 import com.eickrono.api.identidade.support.ClienteAdministracaoCadastroKeycloakStubConfiguration;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.OffsetDateTime;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +35,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -48,6 +52,13 @@ import org.springframework.web.server.ResponseStatusException;
 class VinculosSociaisControllerIT {
 
     private static final String ENDPOINT = "/identidade/vinculos-sociais";
+    private static final String USUARIO_SUB = "sub-123";
+    private static final String EMAIL_PRINCIPAL = "teste@eickrono.com";
+    private static final String USUARIO_PUBLICO_PRODUTO = "teste";
+    private static final UUID PESSOA_ID = gerarUuidDeterministico("identidade.pessoa:" + USUARIO_SUB);
+    private static final UUID EMAIL_ID = gerarUuidDeterministico("identidade.email:" + EMAIL_PRINCIPAL);
+    private static final UUID USUARIO_ID = gerarUuidDeterministico("autenticacao.usuario:" + USUARIO_SUB);
+    private static final UUID VINCULO_PRODUTO_ID = UUID.fromString("00000000-0000-0000-0000-000000000126");
 
     @Autowired
     private MockMvc mockMvc;
@@ -56,7 +67,7 @@ class VinculosSociaisControllerIT {
     private ClienteAdministracaoCadastroKeycloakStubConfiguration keycloakStub;
 
     @Autowired
-    private FormaAcessoRepositorio formaAcessoRepositorio;
+    private JdbcTemplate jdbcTemplate;
 
     @MockBean
     private AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
@@ -65,9 +76,10 @@ class VinculosSociaisControllerIT {
     private JwtDecoder jwtDecoder;
 
     @BeforeEach
-    void limparEstado() {
+    public void limparEstado() {
         keycloakStub.limparIdentidadesFederadas();
-        formaAcessoRepositorio.deleteAll();
+        limparDadosCanonicosSociais();
+        prepararContaProdutoAtual();
     }
 
     @Test
@@ -88,12 +100,10 @@ class VinculosSociaisControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provedores[0].provedor").value("google"))
                 .andExpect(jsonPath("$.provedores[0].vinculado").value(true))
-                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("t***@gmail.com"));
+                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("g***1"));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList())
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
+        assertThat(formasSociaisAtivas())
+                .extracting(FormaSocialPersistida::provedor, FormaSocialPersistida::identificador)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("GOOGLE", "google-sub-1"));
 
         mockMvc.perform(get(ENDPOINT)
@@ -114,9 +124,7 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.provedores[0].provedor").value("google"))
                 .andExpect(jsonPath("$.provedores[0].vinculado").value(false));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList()).isEmpty();
+        assertThat(formasSociaisAtivas()).isEmpty();
     }
 
     @Test
@@ -145,9 +153,7 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.detalhes.provedor").value("google"))
                 .andExpect(jsonPath("$.detalhes.exigeReautenticacao").value(true));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList()).hasSize(1);
+        assertThat(formasSociaisAtivas()).hasSize(1);
     }
 
     @Test
@@ -180,10 +186,8 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.provedores[0].provedor").value("google"))
                 .andExpect(jsonPath("$.provedores[0].vinculado").value(false));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList())
-                .extracting(FormaAcesso::getProvedor)
+        assertThat(formasSociaisAtivas())
+                .extracting(FormaSocialPersistida::provedor)
                 .containsExactly("APPLE");
     }
 
@@ -216,9 +220,7 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.codigo").value("senha_confirmacao_invalida"))
                 .andExpect(jsonPath("$.detalhes.exigeReautenticacao").value(true));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList()).hasSize(1);
+        assertThat(formasSociaisAtivas()).hasSize(1);
     }
 
     @Test
@@ -263,12 +265,10 @@ class VinculosSociaisControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provedores[0].provedor").value("google"))
                 .andExpect(jsonPath("$.provedores[0].vinculado").value(true))
-                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("t***@gmail.com"));
+                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("g***1"));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList())
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
+        assertThat(formasSociaisAtivas())
+                .extracting(FormaSocialPersistida::provedor, FormaSocialPersistida::identificador)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("GOOGLE", "google-sub-1"));
     }
 
@@ -291,15 +291,13 @@ class VinculosSociaisControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provedores[1].provedor").value("apple"))
                 .andExpect(jsonPath("$.provedores[1].vinculado").value(true))
-                .andExpect(jsonPath("$.provedores[1].identificadorMascarado").value("p***c"))
+                .andExpect(jsonPath("$.provedores[1].identificadorMascarado").value("a***1"))
                 .andExpect(jsonPath("$.provedores[1].urlAvatarExterno")
                         .value("https://cdn.eickrono.test/apple.png"))
                 .andExpect(jsonPath("$.provedores[1].avatarPrincipalNoProjeto").value(true));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .toList())
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
+        assertThat(formasSociaisAtivas())
+                .extracting(FormaSocialPersistida::provedor, FormaSocialPersistida::identificador)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("APPLE", "apple-sub-1"));
     }
 
@@ -361,9 +359,8 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.provedores[0].mensagemAvatarSocial")
                         .value("Esta conta esta vinculada, mas nao ha foto disponivel para usar no perfil neste momento."));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .map(FormaAcesso::getUrlAvatarExterno)
+        assertThat(formasSociaisAtivas().stream()
+                .map(FormaSocialPersistida::urlAvatarExterno)
                 .toList())
                 .containsExactly((String) null);
     }
@@ -388,10 +385,9 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.provedores[2].avatarPrincipalNoProjeto").value(false))
                 .andExpect(jsonPath("$.provedores[2].statusAvatarSocial").value("FOTO_NAO_DISPONIVEL"));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .filter(forma -> "FACEBOOK".equals(forma.getProvedor()))
-                .map(FormaAcesso::getUrlAvatarExterno)
+        assertThat(formasSociaisAtivas().stream()
+                .filter(forma -> "FACEBOOK".equals(forma.provedor()))
+                .map(FormaSocialPersistida::urlAvatarExterno)
                 .toList())
                 .containsExactly((String) null);
     }
@@ -530,9 +526,8 @@ class VinculosSociaisControllerIT {
                 .andExpect(jsonPath("$.provedores[0].mensagemAvatarSocial")
                         .value("A foto desta rede social nao esta mais disponivel. Por isso ela deixou de poder ser usada como foto de perfil."));
 
-        assertThat(formaAcessoRepositorio.findAll().stream()
-                .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
-                .map(FormaAcesso::getUrlAvatarExterno)
+        assertThat(formasSociaisAtivas().stream()
+                .map(FormaSocialPersistida::urlAvatarExterno)
                 .toList())
                 .containsExactly((String) null);
     }
@@ -615,5 +610,178 @@ class VinculosSociaisControllerIT {
                 .subject("sub-123")
                 .claim("email", "teste@eickrono.com")
                 .claim("name", "Pessoa Teste"));
+    }
+
+    private void limparDadosCanonicosSociais() {
+        jdbcTemplate.update("DELETE FROM auditoria.google_play_integrity_veredictos");
+        jdbcTemplate.update("DELETE FROM auditoria.operacoes_atestadas");
+        jdbcTemplate.update("DELETE FROM seguranca.apple_app_attest_chaves");
+        jdbcTemplate.update("DELETE FROM seguranca.credenciais_atestacao_dispositivo");
+        jdbcTemplate.update("DELETE FROM seguranca.atestacoes_app_desafios");
+        jdbcTemplate.update("DELETE FROM dispositivos.eventos_offline_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.tokens_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.codigos_verificacao_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.dispositivos_confiaveis");
+        jdbcTemplate.update("DELETE FROM dispositivos.registros_dispositivo");
+        jdbcTemplate.update("DELETE FROM identidade.avatar_usuario");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios_formas_acesso");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios_clientes_ecossistema");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios");
+        jdbcTemplate.update("DELETE FROM identidade.contatos_email");
+        jdbcTemplate.update("DELETE FROM identidade.pessoas");
+    }
+
+    private void prepararContaProdutoAtual() {
+        OffsetDateTime agora = OffsetDateTime.parse("2026-06-24T10:00:00Z");
+        Long clienteEcossistemaId = buscarClienteEcossistemaId();
+        jdbcTemplate.update("""
+                INSERT INTO identidade.pessoas (
+                    id,
+                    nome_completo,
+                    nome_exibicao,
+                    tipo_pessoa,
+                    status_identidade,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE
+                SET nome_completo = EXCLUDED.nome_completo,
+                    nome_exibicao = EXCLUDED.nome_exibicao,
+                    status_identidade = EXCLUDED.status_identidade,
+                    atualizado_em = EXCLUDED.atualizado_em
+                """,
+                PESSOA_ID,
+                "Pessoa Teste",
+                "Pessoa Teste",
+                "FISICA",
+                "ATIVA",
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO identidade.contatos_email (
+                    id,
+                    pessoa_id,
+                    email_normalizado,
+                    principal,
+                    verificado_em,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (email_normalizado) DO UPDATE
+                SET pessoa_id = EXCLUDED.pessoa_id,
+                    principal = EXCLUDED.principal,
+                    verificado_em = EXCLUDED.verificado_em,
+                    atualizado_em = EXCLUDED.atualizado_em
+                """,
+                EMAIL_ID,
+                PESSOA_ID,
+                EMAIL_PRINCIPAL,
+                true,
+                agora,
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO autenticacao.usuarios (
+                    id,
+                    pessoa_id,
+                    sub_remoto,
+                    status_global,
+                    credencial_local_habilitada,
+                    ultimo_login_em,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (sub_remoto) DO UPDATE
+                SET pessoa_id = EXCLUDED.pessoa_id,
+                    status_global = EXCLUDED.status_global,
+                    credencial_local_habilitada = EXCLUDED.credencial_local_habilitada,
+                    atualizado_em = EXCLUDED.atualizado_em
+                """,
+                USUARIO_ID,
+                PESSOA_ID,
+                USUARIO_SUB,
+                "ATIVO",
+                true,
+                agora,
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO autenticacao.usuarios_clientes_ecossistema (
+                    id,
+                    usuario_id,
+                    cliente_ecossistema_id,
+                    status_vinculo,
+                    identificador_publico_cliente,
+                    ultimo_acesso_em,
+                    vinculado_em,
+                    atualizado_em,
+                    revogado_em,
+                    motivo_revogacao
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (usuario_id, cliente_ecossistema_id) DO UPDATE
+                SET status_vinculo = EXCLUDED.status_vinculo,
+                    identificador_publico_cliente = EXCLUDED.identificador_publico_cliente,
+                    ultimo_acesso_em = EXCLUDED.ultimo_acesso_em,
+                    atualizado_em = EXCLUDED.atualizado_em,
+                    revogado_em = NULL,
+                    motivo_revogacao = NULL
+                """,
+                VINCULO_PRODUTO_ID,
+                USUARIO_ID,
+                clienteEcossistemaId,
+                "ATIVO",
+                USUARIO_PUBLICO_PRODUTO,
+                agora,
+                agora,
+                agora,
+                null,
+                null);
+    }
+
+    private Long buscarClienteEcossistemaId() {
+        return jdbcTemplate.queryForObject("""
+                SELECT id
+                FROM catalogo.clientes_ecossistema
+                WHERE codigo = 'eickrono-thimisu-app'
+                """, Long.class);
+    }
+
+    private List<FormaSocialPersistida> formasSociaisAtivas() {
+        return jdbcTemplate.query("""
+                        SELECT provedor, identificador_externo, url_avatar_externo
+                        FROM autenticacao.usuarios_formas_acesso
+                        WHERE tipo = 'SOCIAL'
+                          AND desvinculado_em IS NULL
+                        ORDER BY provedor
+                        """,
+                (rs, rowNum) -> new FormaSocialPersistida(
+                        rs.getString("provedor"),
+                        rs.getString("identificador_externo"),
+                        rs.getString("url_avatar_externo")
+                ));
+    }
+
+    private record FormaSocialPersistida(String provedor, String identificador, String urlAvatarExterno) {
+    }
+
+    private static UUID gerarUuidDeterministico(final String material) {
+        try {
+            MessageDigest messageDigest = MessageDigest.getInstance("MD5");
+            byte[] digest = messageDigest.digest(material.getBytes(StandardCharsets.UTF_8));
+            String hex = HexFormat.of().formatHex(digest);
+            return UUID.fromString(
+                    hex.substring(0, 8) + "-"
+                            + hex.substring(8, 12) + "-"
+                            + hex.substring(12, 16) + "-"
+                            + hex.substring(16, 20) + "-"
+                            + hex.substring(20, 32)
+            );
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("Algoritmo MD5 não disponível para geração de UUID determinístico.", ex);
+        }
     }
 }

@@ -14,25 +14,21 @@ import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
+import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc.FormaSocialCanonica;
 import com.eickrono.api.identidade.apresentacao.dto.AtualizarAvatarPreferidoApiRequest;
 import com.eickrono.api.identidade.apresentacao.dto.VinculoSocialDto;
 import com.eickrono.api.identidade.apresentacao.dto.VinculosSociaisDto;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
 import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,7 +44,7 @@ import org.springframework.web.server.ResponseStatusException;
 class VinculoSocialServiceTest {
 
     @Mock
-    private ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
+    private LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
     @Mock
     private AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
     @Mock
@@ -60,23 +56,27 @@ class VinculoSocialServiceTest {
     @Mock
     private AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
 
-    private final List<FormaAcesso> formasAcessoPersistidas = new ArrayList<>();
+    private final Map<String, List<FormaSocialCanonica>> formasSociaisPorSub = new LinkedHashMap<>();
+    private final Map<ChaveSocial, String> subPorFormaSocial = new LinkedHashMap<>();
+    private final Map<String, String> emailSenhaPorSub = new LinkedHashMap<>();
     private final List<AuditoriaEventoIdentidade> auditorias = new ArrayList<>();
     private final ClienteAdministracaoVinculosSociaisKeycloakFake clienteAdministracaoVinculosSociaisKeycloak =
             new ClienteAdministracaoVinculosSociaisKeycloakFake();
 
     private VinculoSocialService vinculoSocialService;
-    private long proximoIdFormaAcesso = 100L;
 
     @Test
     @DisplayName("listar vínculos sociais: deve retornar os provedores suportados a partir das formas de acesso")
     void deveListarProvedoresSuportados() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(pessoa, 1L, "GOOGLE", "teste@gmail.com"));
+        clienteAdministracaoVinculosSociaisKeycloak.definir(
+                "sub-123",
+                List.of(new IdentidadeFederadaKeycloak(
+                        ProvedorVinculoSocial.GOOGLE,
+                        "teste@gmail.com",
+                        "teste@gmail.com")));
 
         VinculosSociaisDto resposta = vinculoSocialService.listar(jwt);
 
@@ -97,20 +97,10 @@ class VinculoSocialServiceTest {
     @DisplayName("sincronizar vínculos sociais: deve reconciliar Keycloak, projeção local e formas de acesso")
     void deveSincronizarVinculosComKeycloak() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "legacy-google-id"));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                11L,
-                "APPLE",
-                "legacy-apple-id"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "legacy-google-id");
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.APPLE, "legacy-apple-id");
 
         clienteAdministracaoVinculosSociaisKeycloak.definir(
                 "sub-123",
@@ -129,11 +119,11 @@ class VinculoSocialServiceTest {
         assertThat(auditorias).hasSize(1);
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_SINCRONIZADO");
 
-        assertThat(formasAcessoPersistidas)
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
+        assertThat(formasSociaisPorSub.get("sub-123"))
+                .extracting(FormaSocialCanonica::provedor, FormaSocialCanonica::identificadorExterno)
                 .containsExactlyInAnyOrder(
-                        org.assertj.core.groups.Tuple.tuple("GOOGLE", "google-sub-1"),
-                        org.assertj.core.groups.Tuple.tuple("LINKEDIN", "linkedin-sub-55"));
+                        org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.GOOGLE, "google-sub-1"),
+                        org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.LINKEDIN, "linkedin-sub-55"));
 
         assertThat(resposta.provedores())
                 .extracting(VinculoSocialDto::provedor, VinculoSocialDto::vinculado)
@@ -147,21 +137,10 @@ class VinculoSocialServiceTest {
     @DisplayName("remover vínculo social: deve remover no Keycloak e limpar a projeção local")
     void deveRemoverVinculoSocial() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "google-sub-1"));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                11L,
-                TipoFormaAcesso.EMAIL_SENHA,
-                "EMAIL_SENHA",
-                "teste@eickrono.com"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
+        configurarCredencialSenha("sub-123", "teste@eickrono.com");
         clienteAdministracaoVinculosSociaisKeycloak.definir(
                 "sub-123",
                 List.of(new IdentidadeFederadaKeycloak(
@@ -175,10 +154,7 @@ class VinculoSocialServiceTest {
 
         assertThat(clienteAdministracaoVinculosSociaisKeycloak.provedorRemovido("sub-123"))
                 .contains(ProvedorVinculoSocial.GOOGLE);
-        assertThat(formasAcessoPersistidas)
-                .singleElement()
-                .extracting(FormaAcesso::getTipo)
-                .isEqualTo(TipoFormaAcesso.EMAIL_SENHA);
+        assertThat(formasSociaisPorSub.get("sub-123")).isEmpty();
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_REMOVIDO");
         assertThat(resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
@@ -191,21 +167,10 @@ class VinculoSocialServiceTest {
     @DisplayName("remover vínculo social: deve rejeitar quando a senha atual não confere")
     void deveRejeitarRemocaoQuandoSenhaAtualNaoConfere() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "google-sub-1"));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                11L,
-                TipoFormaAcesso.EMAIL_SENHA,
-                "EMAIL_SENHA",
-                "teste@eickrono.com"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
+        configurarCredencialSenha("sub-123", "teste@eickrono.com");
         when(autenticacaoSessaoInternaServico.autenticar("teste@eickrono.com", "SenhaIncorreta"))
                 .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciais invalidas."));
 
@@ -219,20 +184,10 @@ class VinculoSocialServiceTest {
     @DisplayName("remover vínculo social: deve permitir remover vínculo secundário sem reautenticação por senha")
     void devePermitirRemoverVinculoSecundarioSemSenha() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "google-sub-1"));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                11L,
-                "APPLE",
-                "apple-sub-1"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.APPLE, "apple-sub-1");
         clienteAdministracaoVinculosSociaisKeycloak.definir(
                 "sub-123",
                 List.of(
@@ -250,9 +205,9 @@ class VinculoSocialServiceTest {
         verifyNoInteractions(autenticacaoSessaoInternaServico);
         assertThat(clienteAdministracaoVinculosSociaisKeycloak.provedorRemovido("sub-123"))
                 .contains(ProvedorVinculoSocial.GOOGLE);
-        assertThat(formasAcessoPersistidas)
-                .extracting(FormaAcesso::getProvedor)
-                .containsExactly("APPLE");
+        assertThat(formasSociaisPorSub.get("sub-123"))
+                .extracting(FormaSocialCanonica::provedor)
+                .containsExactly(ProvedorVinculoSocial.APPLE);
         assertThat(resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
                 .findFirst()
@@ -264,21 +219,10 @@ class VinculoSocialServiceTest {
     @DisplayName("remover vínculo social: deve exigir senha ao remover a última credencial social com senha disponível")
     void deveExigirSenhaAoRemoverUltimaCredencialSocial() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "google-sub-1"));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                11L,
-                TipoFormaAcesso.EMAIL_SENHA,
-                "EMAIL_SENHA",
-                "teste@eickrono.com"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
+        configurarCredencialSenha("sub-123", "teste@eickrono.com");
 
         assertThatThrownBy(() -> vinculoSocialService.remover(jwt, "google", "   "))
                 .isInstanceOf(ApiAutenticadaException.class)
@@ -290,15 +234,9 @@ class VinculoSocialServiceTest {
     @DisplayName("remover vínculo social: deve impedir a remoção da última credencial social sem alternativa de senha")
     void deveImpedirRemocaoDaUltimaCredencialSocialSemSenhaAlternativa() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                pessoa,
-                10L,
-                "GOOGLE",
-                "google-sub-1"));
+        adicionarFormaSocial("sub-123", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
 
         assertThatThrownBy(() -> vinculoSocialService.remover(jwt, "google", ""))
                 .isInstanceOf(ApiAutenticadaException.class)
@@ -310,9 +248,7 @@ class VinculoSocialServiceTest {
     @DisplayName("vincular vínculo social nativo: deve reconciliar vínculo e forma de acesso sem broker HTML")
     void deveVincularRedeSocialNativamente() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
         when(autenticacaoSessaoInternaServico.autenticarSocial("google", "google-access-token"))
                 .thenReturn(new SessaoInternaAutenticada(
                         true,
@@ -345,9 +281,9 @@ class VinculoSocialServiceTest {
 
         assertThat(auditorias).hasSize(1);
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_VINCULADO");
-        assertThat(formasAcessoPersistidas)
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("GOOGLE", "google-sub-1"));
+        assertThat(formasSociaisPorSub.get("sub-123"))
+                .extracting(FormaSocialCanonica::provedor, FormaSocialCanonica::identificadorExterno)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.GOOGLE, "google-sub-1"));
         assertThat(resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
                 .findFirst()
@@ -359,9 +295,7 @@ class VinculoSocialServiceTest {
     @DisplayName("vincular vínculo social confirmado: deve persistir vínculo enviado pelo app após login local")
     void deveVincularRedeSocialConfirmadaPeloApp() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
         Mockito.doAnswer(invocation -> {
             String subjectRemoto = invocation.getArgument(0, String.class);
             IdentidadeFederadaKeycloak identidadeFederada =
@@ -386,9 +320,9 @@ class VinculoSocialServiceTest {
 
         assertThat(auditorias).hasSize(1);
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_VINCULADO");
-        assertThat(formasAcessoPersistidas)
-                .extracting(FormaAcesso::getProvedor, FormaAcesso::getIdentificador)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("APPLE", "apple-sub-1"));
+        assertThat(formasSociaisPorSub.get("sub-123"))
+                .extracting(FormaSocialCanonica::provedor, FormaSocialCanonica::identificadorExterno)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.APPLE, "apple-sub-1"));
         verify(avatarSocialProjetoJdbc).definirAvatarSocial(
                 eq("sub-123"),
                 eq(1L),
@@ -405,18 +339,7 @@ class VinculoSocialServiceTest {
     @DisplayName("vincular vínculo social nativo: deve rejeitar quando a identidade já pertence a outra conta")
     void deveRejeitarVinculoSocialQuePertenceOutraConta() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
-        definirId(Pessoa.class, pessoa, 1L);
-        Pessoa outraPessoa = new Pessoa(
-                "sub-999",
-                "outra@eickrono.com",
-                "Outra Pessoa",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
-                OffsetDateTime.parse("2024-05-01T12:00:00Z"));
-        definirId(Pessoa.class, outraPessoa, 2L);
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
         when(autenticacaoSessaoInternaServico.autenticarSocial("google", "google-access-token"))
                 .thenReturn(new SessaoInternaAutenticada(
                         true,
@@ -436,11 +359,7 @@ class VinculoSocialServiceTest {
                         ProvedorVinculoSocial.GOOGLE,
                         "google-sub-1",
                         "teste@gmail.com")));
-        formasAcessoPersistidas.add(criarFormaAcesso(
-                outraPessoa,
-                77L,
-                "GOOGLE",
-                "google-sub-1"));
+        adicionarFormaSocial("sub-999", ProvedorVinculoSocial.GOOGLE, "google-sub-1");
 
         assertThatThrownBy(() -> vinculoSocialService.vincular(jwt, "google", "google-access-token"))
                 .isInstanceOf(ApiAutenticadaException.class)
@@ -463,16 +382,15 @@ class VinculoSocialServiceTest {
     @DisplayName("atualizar avatar preferido: deve refletir o avatar social principal do projeto")
     void deveAtualizarAvatarPreferidoSocialDoProjeto() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
-        FormaAcesso formaAcesso = criarFormaAcesso(pessoa, 10L, "GOOGLE", "google-sub-1");
-        formaAcesso.atualizarDadosExternos(
+        adicionarFormaSocial(
+                "sub-123",
+                ProvedorVinculoSocial.GOOGLE,
+                "google-sub-1",
                 "Pessoa Google",
                 "https://cdn.eickrono.test/google.png",
                 OffsetDateTime.parse("2024-05-03T10:00:00Z"));
-        formasAcessoPersistidas.add(formaAcesso);
         when(avatarSocialProjetoJdbc.buscarPreferencia("sub-123", 1L))
                 .thenReturn(new AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto(
                         "SOCIAL",
@@ -502,9 +420,7 @@ class VinculoSocialServiceTest {
     @DisplayName("sincronizar vínculos sociais: deve manter o vínculo mesmo quando o provedor não informar foto")
     void deveSincronizarVinculoSocialSemFotoDisponivel() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
         clienteAdministracaoVinculosSociaisKeycloak.definir(
                 "sub-123",
@@ -530,16 +446,14 @@ class VinculoSocialServiceTest {
         assertThat(google.statusAvatarSocial()).isEqualTo("FOTO_NAO_DISPONIVEL");
         assertThat(google.mensagemAvatarSocial())
                 .isEqualTo("Esta conta esta vinculada, mas nao ha foto disponivel para usar no perfil neste momento.");
-        assertThat(formasAcessoPersistidas.getFirst().getUrlAvatarExterno()).isNull();
+        assertThat(formasSociaisPorSub.get("sub-123").getFirst().urlAvatarExterno()).isNull();
     }
 
     @Test
     @DisplayName("sincronizar vínculos sociais: deve manter o vínculo da Apple mesmo quando o provedor não informar foto")
     void deveSincronizarVinculoAppleSemFotoDisponivel() throws Exception {
         inicializarServico();
-        Pessoa pessoa = criarPessoa();
         Jwt jwt = jwt("sub-123");
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(pessoa);
 
         clienteAdministracaoVinculosSociaisKeycloak.definir(
                 "sub-123",
@@ -565,8 +479,8 @@ class VinculoSocialServiceTest {
         assertThat(apple.statusAvatarSocial()).isEqualTo("PROVEDOR_SEM_SUPORTE_DE_FOTO");
         assertThat(apple.mensagemAvatarSocial())
                 .isEqualTo("Esta conta esta vinculada, mas este provedor nao disponibiliza foto para uso no perfil neste aplicativo.");
-        assertThat(formasAcessoPersistidas.getFirst().getProvedor()).isEqualTo("APPLE");
-        assertThat(formasAcessoPersistidas.getFirst().getUrlAvatarExterno()).isNull();
+        assertThat(formasSociaisPorSub.get("sub-123").getFirst().provedor()).isEqualTo(ProvedorVinculoSocial.APPLE);
+        assertThat(formasSociaisPorSub.get("sub-123").getFirst().urlAvatarExterno()).isNull();
     }
 
     @Test
@@ -610,10 +524,37 @@ class VinculoSocialServiceTest {
     }
 
     private void inicializarServico() {
-        formasAcessoPersistidas.clear();
+        formasSociaisPorSub.clear();
+        subPorFormaSocial.clear();
+        emailSenhaPorSub.clear();
         auditorias.clear();
         clienteAdministracaoVinculosSociaisKeycloak.limpar();
-        proximoIdFormaAcesso = 100L;
+        Mockito.lenient().when(localizadorUsuarioFormaAcesso.listarFormasSociaisPorSub(any()))
+                .thenAnswer(invocation -> List.copyOf(formasSociaisPorSub.getOrDefault(
+                        invocation.getArgument(0, String.class),
+                        List.of())));
+        Mockito.lenient().when(localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(subPorFormaSocial.get(new ChaveSocial(
+                        invocation.getArgument(0, String.class),
+                        invocation.getArgument(1, String.class)))));
+        Mockito.lenient().when(localizadorUsuarioFormaAcesso.possuiEmailSenhaPorSub(any()))
+                .thenAnswer(invocation -> emailSenhaPorSub.containsKey(invocation.getArgument(0, String.class)));
+        Mockito.lenient().when(localizadorUsuarioFormaAcesso.emailPrincipalPorSub(any()))
+                .thenAnswer(invocation -> Optional.ofNullable(emailSenhaPorSub.get(invocation.getArgument(0, String.class))));
+        Mockito.lenient().doAnswer(invocation -> {
+            sincronizarFormasSociaisCanonicas(
+                    invocation.getArgument(0, String.class),
+                    invocation.getArgument(4, OffsetDateTime.class),
+                    invocation.getArgument(5));
+            return null;
+        }).when(avatarSocialProjetoJdbc).sincronizar(any(), any(), any(), any(), any(), any());
+        Mockito.lenient().doAnswer(invocation -> {
+            sincronizarFormasSociaisCanonicas(
+                    invocation.getArgument(0, String.class),
+                    invocation.getArgument(3, OffsetDateTime.class),
+                    invocation.getArgument(4));
+            return null;
+        }).when(avatarSocialProjetoJdbc).sincronizarFormasAcessoSociais(any(), any(), any(), any(), any());
         Mockito.lenient().when(avatarSocialProjetoJdbc.buscarPreferencia(any(), any()))
                 .thenReturn(AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto.vazia());
         Mockito.lenient().when(resolvedorProjetoFluxoPublico.resolverAtivo(any()))
@@ -628,36 +569,14 @@ class VinculoSocialServiceTest {
 
         AuditoriaService auditoriaService = new AuditoriaService(auditoriaRepositorio());
         vinculoSocialService = new VinculoSocialService(
-                formaAcessoRepositorio(),
+                Objects.requireNonNull(localizadorUsuarioFormaAcesso),
                 auditoriaService,
-                Objects.requireNonNull(provisionamentoIdentidadeService),
                 clienteAdministracaoVinculosSociaisKeycloak,
                 Objects.requireNonNull(clienteAdministracaoCadastroKeycloak),
                 Objects.requireNonNull(autenticacaoSessaoInternaServico),
                 Objects.requireNonNull(jwtDecoder),
                 Objects.requireNonNull(resolvedorProjetoFluxoPublico),
                 Objects.requireNonNull(avatarSocialProjetoJdbc));
-    }
-
-    private FormaAcessoRepositorio formaAcessoRepositorio() {
-        return (FormaAcessoRepositorio) Proxy.newProxyInstance(
-                FormaAcessoRepositorio.class.getClassLoader(),
-                new Class<?>[] {FormaAcessoRepositorio.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "findByTipoAndProvedorAndIdentificador" -> localizarFormaPorChave(args);
-                    case "findByPessoa" -> localizarFormasDaPessoa((Pessoa) Objects.requireNonNull(args)[0]);
-                    case "save" -> salvarFormaAcesso((FormaAcesso) Objects.requireNonNull(args)[0]);
-                    case "deleteAll" -> {
-                        for (Object item : (Iterable<?>) Objects.requireNonNull(args)[0]) {
-                            formasAcessoPersistidas.remove(item);
-                        }
-                        yield null;
-                    }
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == args[0];
-                    case "toString" -> "FormaAcessoRepositorioFake";
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
     }
 
     private AuditoriaEventoIdentidadeRepositorio auditoriaRepositorio() {
@@ -677,33 +596,6 @@ class VinculoSocialServiceTest {
                 });
     }
 
-    private Optional<FormaAcesso> localizarFormaPorChave(final Object[] args) {
-        TipoFormaAcesso tipo = (TipoFormaAcesso) Objects.requireNonNull(args)[0];
-        String provedor = (String) args[1];
-        String identificador = (String) args[2];
-        return formasAcessoPersistidas.stream()
-                .filter(forma -> forma.getTipo() == tipo)
-                .filter(forma -> Objects.equals(forma.getProvedor(), provedor))
-                .filter(forma -> Objects.equals(forma.getIdentificador(), identificador))
-                .findFirst();
-    }
-
-    private List<FormaAcesso> localizarFormasDaPessoa(final Pessoa pessoa) {
-        return formasAcessoPersistidas.stream()
-                .filter(forma -> Objects.equals(forma.getPessoa().getId(), pessoa.getId()))
-                .toList();
-    }
-
-    private Pessoa criarPessoa() {
-        return new Pessoa(
-                "sub-123",
-                "teste@eickrono.com",
-                "Pessoa Teste",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
-                OffsetDateTime.parse("2024-05-01T12:00:00Z"));
-    }
-
     private Jwt jwt(final String sub) {
         return Jwt.withTokenValue("token")
                 .subject(sub)
@@ -713,44 +605,68 @@ class VinculoSocialServiceTest {
                 .build();
     }
 
-    private FormaAcesso criarFormaAcesso(final Pessoa pessoa,
-                                         final Long id,
-                                         final String provedor,
-                                         final String identificador) throws Exception {
-        return criarFormaAcesso(pessoa, id, TipoFormaAcesso.SOCIAL, provedor, identificador);
+    private void configurarCredencialSenha(final String subjectRemoto, final String email) {
+        emailSenhaPorSub.put(subjectRemoto, email);
     }
 
-    private FormaAcesso criarFormaAcesso(final Pessoa pessoa,
-                                         final Long id,
-                                         final TipoFormaAcesso tipo,
-                                         final String provedor,
-                                         final String identificador) throws Exception {
-        FormaAcesso formaAcesso = new FormaAcesso(
-                pessoa,
-                tipo,
+    private void adicionarFormaSocial(final String subjectRemoto,
+                                      final ProvedorVinculoSocial provedor,
+                                      final String identificadorExterno) {
+        adicionarFormaSocial(
+                subjectRemoto,
                 provedor,
-                identificador,
-                false,
+                identificadorExterno,
+                identificadorExterno,
+                null,
+                null);
+    }
+
+    private void adicionarFormaSocial(final String subjectRemoto,
+                                      final ProvedorVinculoSocial provedor,
+                                      final String identificadorExterno,
+                                      final String nomeExibicaoExterno,
+                                      final String urlAvatarExterno,
+                                      final OffsetDateTime avatarAtualizadoEm) {
+        List<FormaSocialCanonica> formas = new ArrayList<>(
+                formasSociaisPorSub.getOrDefault(subjectRemoto, List.of()));
+        formas.removeIf(forma -> forma.provedor() == provedor);
+        formas.add(new FormaSocialCanonica(
+                provedor,
+                identificadorExterno,
+                nomeExibicaoExterno,
+                urlAvatarExterno,
                 OffsetDateTime.parse("2024-05-02T15:00:00Z"),
-                OffsetDateTime.parse("2024-05-02T15:00:00Z"));
-        definirId(FormaAcesso.class, formaAcesso, id);
-        return formaAcesso;
+                avatarAtualizadoEm));
+        formasSociaisPorSub.put(subjectRemoto, formas);
+        subPorFormaSocial.put(new ChaveSocial(provedor.getAliasFormaAcesso(), identificadorExterno), subjectRemoto);
     }
 
-    private FormaAcesso salvarFormaAcesso(final FormaAcesso formaAcesso) throws Exception {
-        FormaAcesso salvo = Objects.requireNonNull(formaAcesso);
-        if (salvo.getId() == null) {
-            definirId(FormaAcesso.class, salvo, proximoIdFormaAcesso++);
+    private void sincronizarFormasSociaisCanonicas(final String subjectRemoto,
+                                                   final OffsetDateTime atualizadoEm,
+                                                   final List<IdentidadeFederadaKeycloak> identidadesFederadas) {
+        subPorFormaSocial.entrySet().removeIf(entrada -> Objects.equals(entrada.getValue(), subjectRemoto));
+        List<FormaSocialCanonica> formas = new ArrayList<>();
+        for (IdentidadeFederadaKeycloak identidadeFederada : identidadesFederadas) {
+            String identificador = identidadeFederada.identificadorCanonico();
+            formas.add(new FormaSocialCanonica(
+                    identidadeFederada.provedor(),
+                    identificador,
+                    identidadeFederada.nomeExibicaoResolvido(),
+                    identidadeFederada.urlAvatarExterno(),
+                    atualizadoEm,
+                    identidadeFederada.urlAvatarExterno() == null ? null : atualizadoEm));
+            subPorFormaSocial.put(
+                    new ChaveSocial(identidadeFederada.provedor().getAliasFormaAcesso(), identificador),
+                    subjectRemoto);
         }
-        formasAcessoPersistidas.removeIf(existente -> Objects.equals(existente.getId(), salvo.getId()));
-        formasAcessoPersistidas.add(salvo);
-        return salvo;
+        formasSociaisPorSub.put(subjectRemoto, formas);
     }
 
-    private void definirId(final Class<?> tipo, final Object alvo, final Long id) throws Exception {
-        Field field = tipo.getDeclaredField("id");
-        field.setAccessible(true);
-        field.set(alvo, id);
+    private record ChaveSocial(String provedor, String identificadorExterno) {
+        private ChaveSocial {
+            provedor = provedor == null ? null : provedor.trim().toUpperCase(java.util.Locale.ROOT);
+            identificadorExterno = identificadorExterno == null ? null : identificadorExterno.trim();
+        }
     }
 
     private static final class ClienteAdministracaoVinculosSociaisKeycloakFake

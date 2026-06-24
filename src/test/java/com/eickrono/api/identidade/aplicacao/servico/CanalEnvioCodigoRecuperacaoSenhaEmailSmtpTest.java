@@ -65,7 +65,7 @@ class CanalEnvioCodigoRecuperacaoSenhaEmailSmtpTest {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 )
         );
         when(javaMailSender.createMimeMessage()).thenReturn(novaMimeMessage());
@@ -86,7 +86,7 @@ class CanalEnvioCodigoRecuperacaoSenhaEmailSmtpTest {
         assertThat(mensagem.getHeader("X-Eickrono-Protocolo-Suporte", null)).startsWith("REC-");
         String corpo = mensagem.getContent().toString();
         assertThat(corpo).contains("123456");
-        assertThat(corpo).contains("app Thimisu da Eickrono [HML]");
+        assertThat(corpo).contains("app Thimisu da Eickrono [STG]");
         assertThat(corpo).contains("Protocolo de atendimento: REC-");
         assertThat(corpo).contains("Validade ate: 19/03/2026 16:00 (horario de Sao Paulo)");
         assertThat(corpo).contains("Referencia tecnica: 19/03/2026 19:00 UTC");

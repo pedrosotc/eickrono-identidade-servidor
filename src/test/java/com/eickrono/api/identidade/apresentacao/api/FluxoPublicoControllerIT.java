@@ -27,6 +27,7 @@ import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ConviteOrganizacionalService;
 import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
+import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.RecuperacaoSenhaService;
 import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
 import com.eickrono.api.identidade.aplicacao.servico.ResolvedorProjetoFluxoPublicoJdbc;
@@ -38,9 +39,7 @@ import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -106,7 +105,7 @@ class FluxoPublicoControllerIT {
     private LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
 
     @MockBean
-    private FormaAcessoRepositorio formaAcessoRepositorio;
+    private LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
 
     @MockBean
     private ValidadorCredencialSocialNativa validadorCredencialSocialNativa;
@@ -153,7 +152,7 @@ class FluxoPublicoControllerIT {
                 ));
         when(localizadorPerfilSistemaProjetoPorEmail.localizar(any(), anyString()))
                 .thenReturn(Optional.empty());
-        when(formaAcessoRepositorio.findByTipoAndProvedorAndIdentificador(any(), anyString(), anyString()))
+        when(localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(anyString(), anyString()))
                 .thenReturn(Optional.empty());
         when(validadorCredencialSocialNativa.validar(eq("google"), anyString()))
                 .thenReturn(new CredencialSocialNativaValidada(
@@ -484,18 +483,11 @@ class FluxoPublicoControllerIT {
 
     @Test
     void deveEmitirSessaoSocialQuandoIdentidadeJaEstaVinculadaLocalmente() throws Exception {
-        com.eickrono.api.identidade.dominio.modelo.Pessoa pessoa =
-                org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.modelo.Pessoa.class);
-        when(pessoa.getId()).thenReturn(10L);
-        com.eickrono.api.identidade.dominio.modelo.FormaAcesso formaAcesso =
-                org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.modelo.FormaAcesso.class);
-        when(formaAcesso.getPessoa()).thenReturn(pessoa);
-        when(formaAcessoRepositorio.findByTipoAndProvedorAndIdentificador(
-                TipoFormaAcesso.SOCIAL,
+        when(localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(
                 "APPLE",
                 "apple-user-123"
-        )).thenReturn(Optional.of(formaAcesso));
-        when(clienteContextoPessoaPerfilSistema.buscarPorPessoaId(10L))
+        )).thenReturn(Optional.of("sub-estudiante"));
+        when(clienteContextoPessoaPerfilSistema.buscarPorSub("sub-estudiante"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
                         10L,
                         "sub-estudiante",
@@ -929,7 +921,7 @@ class FluxoPublicoControllerIT {
                                   "produtoExibicao": "Thimisu",
                                   "canalExibicao": "ios",
                                   "empresaExibicao": "Eickrono",
-                                  "ambienteExibicao": "HML",
+                                  "ambienteExibicao": "STG",
                                   "atestacao": {
                                     "plataforma": "IOS",
                                     "provedor": "APPLE_APP_ATTEST",
@@ -987,7 +979,7 @@ class FluxoPublicoControllerIT {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 )),
                 eq(List.of())
         );
@@ -1057,7 +1049,7 @@ class FluxoPublicoControllerIT {
                                   "produtoExibicao": "Thimisu",
                                   "canalExibicao": "ios",
                                   "empresaExibicao": "Eickrono",
-                                  "ambienteExibicao": "HML",
+                                  "ambienteExibicao": "STG",
                                   "atestacao": {
                                     "plataforma": "IOS",
                                     "provedor": "APPLE_APP_ATTEST",
@@ -1113,7 +1105,7 @@ class FluxoPublicoControllerIT {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 )),
                 eq(List.of())
         );
@@ -1131,7 +1123,7 @@ class FluxoPublicoControllerIT {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 ))
         )).thenReturn(RecuperacaoSenhaIniciada.validarCodigoRecuperacao(
                 UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
@@ -1149,7 +1141,7 @@ class FluxoPublicoControllerIT {
                                   "produtoExibicao": "Thimisu",
                                   "canalExibicao": "ios",
                                   "empresaExibicao": "Eickrono",
-                                  "ambienteExibicao": "HML"
+                                  "ambienteExibicao": "STG"
                                 }
                                 """))
                 .andExpect(status().isAccepted())
@@ -1168,7 +1160,7 @@ class FluxoPublicoControllerIT {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 )
         );
     }
@@ -1185,7 +1177,7 @@ class FluxoPublicoControllerIT {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 ))
         )).thenReturn(RecuperacaoSenhaIniciada.validarContatosCadastro(
                 UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd"),
@@ -1204,7 +1196,7 @@ class FluxoPublicoControllerIT {
                                   "produtoExibicao": "Thimisu",
                                   "canalExibicao": "ios",
                                   "empresaExibicao": "Eickrono",
-                                  "ambienteExibicao": "HML"
+                                  "ambienteExibicao": "STG"
                                 }
                                 """))
                 .andExpect(status().isAccepted())

@@ -1,80 +1,66 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.dominio.modelo.PerfilIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
 import com.eickrono.api.identidade.apresentacao.dto.PerfilDto;
+import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
 class PerfilServiceTest {
 
     @Mock
-    private PerfilIdentidadeRepositorio perfilRepositorio;
+    private NamedParameterJdbcTemplate jdbcTemplate;
     @Mock
     private ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
 
     private PerfilService perfilService;
 
-    /**
-     * Prepara o service real apontando para um repositório Mockito para que cada teste controle o retorno.
-     */
     private void inicializarServico() {
-        perfilService = new PerfilService(perfilRepositorio, provisionamentoIdentidadeService);
+        perfilService = new PerfilService(jdbcTemplate, provisionamentoIdentidadeService);
     }
 
-    /**
-     * Cenário feliz: o repositório encontra o perfil e esperamos que o DTO traga todos os campos mapeados.
-     * Arrange: configuramos o mock com um PerfilIdentidade preenchido.
-     * Act: chamamos buscarPorSub.
-     * Assert: garantimos presença e os atributos principais.
-     */
     @Test
-    @DisplayName("deve mapear PerfilIdentidade para DTO quando encontrar registro")
+    @DisplayName("deve retornar perfil canônico quando encontrar usuário por sub")
     void deveRetornarPerfilQuandoEncontrar() {
         inicializarServico();
         OffsetDateTime atualizadoEm = OffsetDateTime.parse("2024-06-01T10:00:00Z");
-        PerfilIdentidade entidade = new PerfilIdentidade(
+        PerfilDto perfil = new PerfilDto(
                 "sub-123",
                 "teste@eickrono.com",
                 "Pessoa Teste",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
+                Set.of(),
+                Set.of(),
                 atualizadoEm);
-        when(perfilRepositorio.findBySub("sub-123")).thenReturn(Optional.of(entidade));
+        simularConsultaPerfis(List.of(perfil));
 
         Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-123");
 
-        assertThat(resultado).isPresent();
-        PerfilDto dto = resultado.orElseThrow();
-        assertThat(dto.sub()).isEqualTo("sub-123");
-        assertThat(dto.email()).isEqualTo("teste@eickrono.com");
-        assertThat(dto.nome()).isEqualTo("Pessoa Teste");
-        assertThat(dto.perfis()).containsExactly("CLIENTE");
-        assertThat(dto.papeis()).containsExactly("ROLE_cliente");
-        assertThat(dto.atualizadoEm()).isEqualTo(atualizadoEm);
+        assertThat(resultado).contains(perfil);
     }
 
-    /**
-     * Cenário negativo: quando o repositório devolve Optional.empty(), o service deve propagar o vazio.
-     */
     @Test
     @DisplayName("deve retornar Optional.empty quando perfil não existir")
     void deveRetornarVazioQuandoNaoEncontrar() {
         inicializarServico();
-        when(perfilRepositorio.findBySub("sub-inexistente")).thenReturn(Optional.empty());
+        simularConsultaPerfis(List.of());
 
         Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-inexistente");
 
@@ -90,29 +76,35 @@ class PerfilServiceTest {
                 .subject("sub-456")
                 .claim("email", "novo@eickrono.com")
                 .claim("name", "Pessoa Nova")
-                .claim("perfis", Set.of("CLIENTE"))
-                .claim("papeis", Set.of("ROLE_cliente"))
                 .header("alg", "none")
                 .build();
+        PerfilDto perfil = new PerfilDto(
+                "sub-456",
+                "novo@eickrono.com",
+                "Pessoa Nova",
+                Set.of(),
+                Set.of(),
+                atualizadoEm);
         when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(new Pessoa(
                 "sub-456",
                 "novo@eickrono.com",
                 "Pessoa Nova",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
+                Set.of(),
+                Set.of(),
                 atualizadoEm));
-        when(perfilRepositorio.findBySub("sub-456")).thenReturn(Optional.of(new PerfilIdentidade(
-                "sub-456",
-                "novo@eickrono.com",
-                "Pessoa Nova",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
-                atualizadoEm)));
+        simularConsultaPerfis(List.of(perfil));
 
         PerfilDto dto = perfilService.buscarOuProvisionar(jwt);
 
-        assertThat(dto.sub()).isEqualTo("sub-456");
-        assertThat(dto.email()).isEqualTo("novo@eickrono.com");
+        assertThat(dto).isEqualTo(perfil);
         verify(provisionamentoIdentidadeService).provisionarOuAtualizar(jwt);
+    }
+
+    private void simularConsultaPerfis(List<PerfilDto> perfis) {
+        when(jdbcTemplate.query(
+                anyString(),
+                any(MapSqlParameterSource.class),
+                ArgumentMatchers.<RowMapper<PerfilDto>>any()))
+                .thenReturn(perfis);
     }
 }

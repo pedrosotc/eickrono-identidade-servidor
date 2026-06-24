@@ -2,14 +2,12 @@ package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
+import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
 import com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest;
-import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.DispositivoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RegistroDispositivoRepositorio;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
@@ -32,30 +30,24 @@ public class RegistroDispositivoLoginSilenciosoService {
 
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final RegistroDispositivoRepositorio registroDispositivoRepositorio;
-    private final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio;
+    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
     private final TokenDispositivoService tokenDispositivoService;
     private final DispositivoProperties dispositivoProperties;
     private final AuditoriaService auditoriaService;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
     public RegistroDispositivoLoginSilenciosoService(
-            final RegistroDispositivoRepositorio registroDispositivoRepositorio,
-            final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio,
+            final DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
             final DispositivoIdentidadeService dispositivoIdentidadeService,
             final TokenDispositivoService tokenDispositivoService,
             final DispositivoProperties dispositivoProperties,
             final AuditoriaService auditoriaService,
-            final Clock clock,
-            final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
-        this.registroDispositivoRepositorio = Objects.requireNonNull(
-                registroDispositivoRepositorio, "registroDispositivoRepositorio é obrigatório");
-        this.dispositivoIdentidadeRepositorio = Objects.requireNonNull(
-                dispositivoIdentidadeRepositorio, "dispositivoIdentidadeRepositorio é obrigatório");
+            final Clock clock) {
+        this.dispositivoCanonicoJdbc = Objects.requireNonNull(
+                dispositivoCanonicoJdbc, "dispositivoCanonicoJdbc é obrigatório");
         this.dispositivoIdentidadeService = Objects.requireNonNull(
                 dispositivoIdentidadeService, "dispositivoIdentidadeService é obrigatório");
         this.tokenDispositivoService = Objects.requireNonNull(
@@ -64,27 +56,6 @@ public class RegistroDispositivoLoginSilenciosoService {
                 dispositivoProperties, "dispositivoProperties é obrigatório");
         this.auditoriaService = Objects.requireNonNull(auditoriaService, "auditoriaService é obrigatório");
         this.clock = Objects.requireNonNull(clock, "clock é obrigatório");
-        this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
-    }
-
-    public RegistroDispositivoLoginSilenciosoService(
-            final RegistroDispositivoRepositorio registroDispositivoRepositorio,
-            final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio,
-            final DispositivoIdentidadeService dispositivoIdentidadeService,
-            final TokenDispositivoService tokenDispositivoService,
-            final DispositivoProperties dispositivoProperties,
-            final AuditoriaService auditoriaService,
-            final Clock clock) {
-        this(
-                registroDispositivoRepositorio,
-                dispositivoIdentidadeRepositorio,
-                dispositivoIdentidadeService,
-                tokenDispositivoService,
-                dispositivoProperties,
-                auditoriaService,
-                clock,
-                null
-        );
     }
 
     @Transactional
@@ -98,7 +69,7 @@ public class RegistroDispositivoLoginSilenciosoService {
         String plataforma = normalizarObrigatorio(dispositivoObrigatorio.plataforma(), "plataforma").toUpperCase(Locale.ROOT);
         String versaoApp = normalizarOpcional(dispositivoObrigatorio.versaoApp());
 
-        dispositivoIdentidadeRepositorio.findByUsuarioSubAndFingerprint(contextoObrigatorio.sub(), fingerprint)
+        dispositivoCanonicoJdbc.buscarDispositivoPorUsuarioEFingerprint(contextoObrigatorio.sub(), fingerprint)
                 .ifPresent(this::validarEstadoDispositivoParaLogin);
 
         RegistroDispositivo registro = new RegistroDispositivo(
@@ -116,10 +87,9 @@ public class RegistroDispositivoLoginSilenciosoService {
                 agora.plusHours(dispositivoProperties.getToken().getValidadeHoras())
         );
         registro.definirStatus(StatusRegistroDispositivo.CONFIRMADO, agora);
-        registroDispositivoRepositorio.save(registro);
-        sincronizarRegistroSeConfigurado(registro);
+        dispositivoCanonicoJdbc.salvarRegistro(registro);
 
-        DispositivoIdentidade dispositivoIdentidade = dispositivoIdentidadeService.garantirDispositivo(
+        DispositivoCanonico dispositivoIdentidade = dispositivoIdentidadeService.garantirDispositivo(
                 contextoObrigatorio.sub(),
                 contextoObrigatorio.pessoaId(),
                 registro
@@ -140,12 +110,12 @@ public class RegistroDispositivoLoginSilenciosoService {
 
         return new DispositivoSessaoRegistrado(
                 tokenEmitido.tokenClaro(),
-                tokenEmitido.entidade().getExpiraEm()
+                tokenEmitido.entidade().expiraEm()
         );
     }
 
-    private void validarEstadoDispositivoParaLogin(final DispositivoIdentidade dispositivo) {
-        if (dispositivo.getStatus() == StatusDispositivoIdentidade.ATIVO) {
+    private void validarEstadoDispositivoParaLogin(final DispositivoCanonico dispositivo) {
+        if (dispositivo.status() == StatusDispositivoIdentidade.ATIVO) {
             return;
         }
         throw new FluxoPublicoException(
@@ -191,9 +161,4 @@ public class RegistroDispositivoLoginSilenciosoService {
         return valor == null ? "" : valor.trim();
     }
 
-    private void sincronizarRegistroSeConfigurado(final RegistroDispositivo registro) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarRegistroDispositivo(registro);
-        }
-    }
 }

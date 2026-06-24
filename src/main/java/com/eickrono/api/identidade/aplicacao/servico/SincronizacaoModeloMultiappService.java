@@ -4,10 +4,8 @@ import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.CodigoVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.DesafioAtestacaoApp;
-import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.RecuperacaoSenha;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -414,136 +412,6 @@ public class SincronizacaoModeloMultiappService {
         registro.getCodigos().forEach(codigo -> sincronizarCodigoVerificacao(registro, codigo));
     }
 
-    public void sincronizarDispositivoIdentidade(final DispositivoIdentidade dispositivo) {
-        Objects.requireNonNull(dispositivo, "dispositivo é obrigatório");
-        if (dispositivo.getId() == null) {
-            return;
-        }
-        Long clienteEcossistemaId = assegurarClientePadrao(dispositivo.getAtualizadoEm());
-        UUID usuarioId = assegurarUsuarioAtivo(
-                dispositivo.getUsuarioSub(),
-                null,
-                dispositivo.getCriadoEm(),
-                dispositivo.getAtualizadoEm(),
-                clienteEcossistemaId,
-                null,
-                dispositivo.getUltimoTokenEmitidoEm().orElse(null)
-        );
-
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("id", gerarDispositivoConfiavelId(dispositivo.getId()))
-                .addValue("usuarioId", usuarioId)
-                .addValue("clienteEcossistemaId", clienteEcossistemaId)
-                .addValue("fingerprint", dispositivo.getFingerprint())
-                .addValue("plataforma", dispositivo.getPlataforma())
-                .addValue("versaoAppAtual", dispositivo.getVersaoAplicativo().orElse(null))
-                .addValue("chavePublicaAtual", dispositivo.getChavePublica().orElse(null))
-                .addValue("status", dispositivo.getStatus().name())
-                .addValue("criadoEm", dispositivo.getCriadoEm())
-                .addValue("atualizadoEm", dispositivo.getAtualizadoEm())
-                .addValue("ultimoTokenEmitidoEm", dispositivo.getUltimoTokenEmitidoEm().orElse(null));
-
-        jdbcTemplate.update("""
-                INSERT INTO dispositivos.dispositivos_confiaveis (
-                    id,
-                    usuario_id,
-                    cliente_ecossistema_id,
-                    fingerprint,
-                    plataforma,
-                    versao_app_atual,
-                    chave_publica_atual,
-                    status,
-                    criado_em,
-                    atualizado_em,
-                    ultimo_token_emitido_em
-                )
-                VALUES (
-                    :id,
-                    :usuarioId,
-                    :clienteEcossistemaId,
-                    :fingerprint,
-                    :plataforma,
-                    :versaoAppAtual,
-                    :chavePublicaAtual,
-                    :status,
-                    :criadoEm,
-                    :atualizadoEm,
-                    :ultimoTokenEmitidoEm
-                )
-                ON CONFLICT (usuario_id, cliente_ecossistema_id, fingerprint) DO UPDATE
-                SET plataforma = EXCLUDED.plataforma,
-                    versao_app_atual = EXCLUDED.versao_app_atual,
-                    chave_publica_atual = EXCLUDED.chave_publica_atual,
-                    status = EXCLUDED.status,
-                    atualizado_em = EXCLUDED.atualizado_em,
-                    ultimo_token_emitido_em = EXCLUDED.ultimo_token_emitido_em
-                """, params);
-    }
-
-    public void sincronizarTokenDispositivo(final TokenDispositivo token) {
-        Objects.requireNonNull(token, "token é obrigatório");
-        Long dispositivoLegacyId = token.getDispositivo().map(DispositivoIdentidade::getId).orElse(null);
-        if (dispositivoLegacyId == null) {
-            return;
-        }
-        String usuarioSub = token.getUsuarioSub();
-        Long clienteEcossistemaId = assegurarClientePadrao(token.getEmitidoEm());
-        assegurarUsuarioAtivo(
-                usuarioSub,
-                token.getRegistro().getEmail(),
-                token.getEmitidoEm(),
-                token.getEmitidoEm(),
-                clienteEcossistemaId,
-                null,
-                token.getEmitidoEm()
-        );
-
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("id", token.getId())
-                .addValue("dispositivoId", gerarDispositivoConfiavelId(dispositivoLegacyId))
-                .addValue("registroDispositivoId", token.getRegistro().getId())
-                .addValue("tokenHash", token.getTokenHash())
-                .addValue("status", token.getStatus().name())
-                .addValue("emitidoEm", token.getEmitidoEm())
-                .addValue("expiraEm", token.getExpiraEm())
-                .addValue("revogadoEm", token.getRevogadoEm().orElse(null))
-                .addValue("motivoRevogacao", token.getMotivoRevogacao().map(Enum::name).orElse(null));
-
-        jdbcTemplate.update("""
-                INSERT INTO dispositivos.tokens_dispositivo (
-                    id,
-                    dispositivo_id,
-                    registro_dispositivo_id,
-                    token_hash,
-                    status,
-                    emitido_em,
-                    expira_em,
-                    revogado_em,
-                    motivo_revogacao
-                )
-                VALUES (
-                    :id,
-                    :dispositivoId,
-                    :registroDispositivoId,
-                    :tokenHash,
-                    :status,
-                    :emitidoEm,
-                    :expiraEm,
-                    :revogadoEm,
-                    :motivoRevogacao
-                )
-                ON CONFLICT (id) DO UPDATE
-                SET dispositivo_id = EXCLUDED.dispositivo_id,
-                    registro_dispositivo_id = EXCLUDED.registro_dispositivo_id,
-                    token_hash = EXCLUDED.token_hash,
-                    status = EXCLUDED.status,
-                    emitido_em = EXCLUDED.emitido_em,
-                    expira_em = EXCLUDED.expira_em,
-                    revogado_em = EXCLUDED.revogado_em,
-                    motivo_revogacao = EXCLUDED.motivo_revogacao
-                """, params);
-    }
-
     public void sincronizarDesafioAtestacao(final DesafioAtestacaoApp desafio) {
         Objects.requireNonNull(desafio, "desafio é obrigatório");
         Long clienteEcossistemaId = assegurarClientePadrao(desafio.getCriadoEm());
@@ -746,6 +614,10 @@ public class SincronizacaoModeloMultiappService {
 
         UUID usuarioId = gerarUsuarioId(subRemoto);
         UUID pessoaId = gerarPessoaId(subRemoto);
+        assegurarPessoaCanonica(pessoaId, emailPrincipal, subRemoto, criadoEm, atualizadoEm);
+        if (emailPrincipal != null && !emailPrincipal.isBlank()) {
+            assegurarEmailCanonico(pessoaId, emailPrincipal, criadoEm, atualizadoEm, emailVerificadoEm);
+        }
         MapSqlParameterSource paramsUsuario = new MapSqlParameterSource()
                 .addValue("id", usuarioId)
                 .addValue("pessoaId", pessoaId)
@@ -796,6 +668,94 @@ public class SincronizacaoModeloMultiappService {
             assegurarFormaAcessoEmail(usuarioId, emailPrincipal, criadoEm, emailVerificadoEm);
         }
         return usuarioId;
+    }
+
+    private void assegurarPessoaCanonica(final UUID pessoaId,
+                                         final String emailPrincipal,
+                                         final String subRemoto,
+                                         final OffsetDateTime criadoEm,
+                                         final OffsetDateTime atualizadoEm) {
+        String nomeBase = emailPrincipal == null || emailPrincipal.isBlank()
+                ? subRemoto
+                : emailPrincipal.trim().toLowerCase(Locale.ROOT);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("id", pessoaId)
+                .addValue("nomeCompleto", nomeBase)
+                .addValue("nomeExibicao", nomeBase)
+                .addValue("statusIdentidade", "ATIVA")
+                .addValue("criadoEm", criadoEm)
+                .addValue("atualizadoEm", atualizadoEm);
+
+        jdbcTemplate.update("""
+                INSERT INTO identidade.pessoas (
+                    id,
+                    nome_completo,
+                    nome_exibicao,
+                    tipo_pessoa,
+                    status_identidade,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (
+                    :id,
+                    :nomeCompleto,
+                    :nomeExibicao,
+                    'FISICA',
+                    :statusIdentidade,
+                    :criadoEm,
+                    :atualizadoEm
+                )
+                ON CONFLICT (id) DO UPDATE
+                SET nome_completo = COALESCE(identidade.pessoas.nome_completo, EXCLUDED.nome_completo),
+                    nome_exibicao = COALESCE(identidade.pessoas.nome_exibicao, EXCLUDED.nome_exibicao),
+                    status_identidade = EXCLUDED.status_identidade,
+                    atualizado_em = EXCLUDED.atualizado_em
+                """, params);
+    }
+
+    private void assegurarEmailCanonico(final UUID pessoaId,
+                                        final String emailPrincipal,
+                                        final OffsetDateTime criadoEm,
+                                        final OffsetDateTime atualizadoEm,
+                                        final OffsetDateTime verificadoEm) {
+        String emailNormalizado = emailPrincipal.trim().toLowerCase(Locale.ROOT);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("id", gerarEmailId(emailNormalizado))
+                .addValue("pessoaId", pessoaId)
+                .addValue("emailNormalizado", emailNormalizado)
+                .addValue("principal", true)
+                .addValue("verificadoEm", verificadoEm)
+                .addValue("criadoEm", criadoEm)
+                .addValue("atualizadoEm", atualizadoEm);
+
+        jdbcTemplate.update("""
+                INSERT INTO identidade.contatos_email (
+                    id,
+                    pessoa_id,
+                    email_normalizado,
+                    principal,
+                    verificado_em,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (
+                    :id,
+                    :pessoaId,
+                    :emailNormalizado,
+                    :principal,
+                    :verificadoEm,
+                    :criadoEm,
+                    :atualizadoEm
+                )
+                ON CONFLICT (email_normalizado) DO UPDATE
+                SET pessoa_id = EXCLUDED.pessoa_id,
+                    principal = EXCLUDED.principal,
+                    verificado_em = COALESCE(
+                        EXCLUDED.verificado_em,
+                        identidade.contatos_email.verificado_em
+                    ),
+                    atualizado_em = EXCLUDED.atualizado_em
+                """, params);
     }
 
     private void assegurarVinculoUsuario(final UUID usuarioId,
@@ -1064,10 +1024,6 @@ public class SincronizacaoModeloMultiappService {
 
     private UUID gerarFormaAcessoId(final String tipo, final String provedor, final String identificadorExterno) {
         return gerarUuidDeterministico("autenticacao.forma_acesso:" + tipo + ":" + provedor + ":" + identificadorExterno);
-    }
-
-    private UUID gerarDispositivoConfiavelId(final Long legacyDispositivoId) {
-        return gerarUuidDeterministico("dispositivos.confiavel:" + legacyDispositivoId);
     }
 
     private UUID gerarDesafioId(final String identificadorDesafio) {

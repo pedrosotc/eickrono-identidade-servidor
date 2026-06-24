@@ -47,7 +47,7 @@ class ArmazenamentoAvatarUsuarioS3Test {
         ArgumentCaptor<PutObjectRequest> requestCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
         verify(s3Client).putObject(requestCaptor.capture(), any(RequestBody.class));
         PutObjectRequest request = requestCaptor.getValue();
-        assertThat(request.bucket()).isEqualTo("eickrono-avatares-hml");
+        assertThat(request.bucket()).isEqualTo("eickrono-avatares-stg");
         assertThat(request.key()).isEqualTo("avatares/thimisu/hash-avatar.png");
         assertThat(request.contentType()).isEqualTo("image/png");
         assertThat(request.contentLength()).isEqualTo(15L);
@@ -55,7 +55,7 @@ class ArmazenamentoAvatarUsuarioS3Test {
         assertThat(request.metadata()).containsEntry("nome-arquivo", "avatar.png");
         assertThat(request.metadata()).containsEntry("hash-conteudo", "hash-avatar");
         assertThat(arquivo.urlAvatar())
-                .isEqualTo("https://id-hml.eickrono.store/identidade/avatares/publicos/avatares/thimisu/hash-avatar.png");
+                .isEqualTo("https://id-stg.eickrono.store/identidade/avatares/publicos/avatares/thimisu/hash-avatar.png");
         assertThat(arquivo.storageKey()).isEqualTo("avatares/thimisu/hash-avatar.png");
         assertThat(arquivo.contentType()).isEqualTo("image/png");
         assertThat(arquivo.tamanhoBytes()).isEqualTo(15L);
@@ -86,7 +86,7 @@ class ArmazenamentoAvatarUsuarioS3Test {
                 org.mockito.ArgumentMatchers.<ResponseTransformer<GetObjectResponse,
                         ResponseBytes<GetObjectResponse>>>any()
         );
-        assertThat(requestCaptor.getValue().bucket()).isEqualTo("eickrono-avatares-hml");
+        assertThat(requestCaptor.getValue().bucket()).isEqualTo("eickrono-avatares-stg");
         assertThat(requestCaptor.getValue().key()).isEqualTo("avatares/thimisu/hash-avatar.png");
         assertThat(carregado).contains(conteudo);
     }
@@ -108,9 +108,9 @@ class ArmazenamentoAvatarUsuarioS3Test {
 
     private AvatarStorageProperties properties() {
         AvatarStorageProperties properties = new AvatarStorageProperties();
-        properties.setBucket("eickrono-avatares-hml");
+        properties.setBucket("eickrono-avatares-stg");
         properties.setRegion("sa-east-1");
-        properties.setPublicUrlBase("https://id-hml.eickrono.store/identidade/avatares/publicos");
+        properties.setPublicUrlBase("https://id-stg.eickrono.store/identidade/avatares/publicos");
         return properties;
     }
 }

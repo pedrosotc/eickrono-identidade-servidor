@@ -1,14 +1,5 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,55 +8,36 @@ import java.util.UUID;
 /**
  * Representa um código de verificação enviado por SMS ou e-mail.
  */
-@Entity
-@Table(name = "codigo_verificacao")
 public class CodigoVerificacao {
 
-    @Id
-    @Column(nullable = false, updatable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "registro_id", nullable = false)
     private RegistroDispositivo registro;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private CanalVerificacao canal;
 
-    @Column(nullable = false)
     private String destino;
 
-    @Column(name = "codigo_hash", nullable = false, length = 128)
     private String codigoHash;
 
-    @Column(nullable = false)
     private int tentativas;
 
-    @Column(name = "tentativas_maximas", nullable = false)
     private int tentativasMaximas;
 
-    @Column(nullable = false)
     private int reenvios;
 
-    @Column(name = "reenvios_maximos", nullable = false)
     private int reenviosMaximos;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private StatusCodigoVerificacao status;
 
-    @Column(name = "enviado_em")
     private OffsetDateTime enviadoEm;
 
-    @Column(name = "confirmado_em")
     private OffsetDateTime confirmadoEm;
 
-    @Column(name = "expira_em", nullable = false)
     private OffsetDateTime expiraEm;
 
     protected CodigoVerificacao() {
-        // Construtor requerido pelo JPA.
+        // Construtor protegido para serialização/frameworks.
     }
 
     public CodigoVerificacao(UUID id,
@@ -77,17 +49,46 @@ public class CodigoVerificacao {
                              StatusCodigoVerificacao status,
                              OffsetDateTime enviadoEm,
                              OffsetDateTime expiraEm) {
+        this(
+                id,
+                canal,
+                destino,
+                codigoHash,
+                0,
+                tentativasMaximas,
+                0,
+                reenviosMaximos,
+                status,
+                enviadoEm,
+                null,
+                expiraEm
+        );
+    }
+
+    public CodigoVerificacao(UUID id,
+                             CanalVerificacao canal,
+                             String destino,
+                             String codigoHash,
+                             int tentativas,
+                             int tentativasMaximas,
+                             int reenvios,
+                             int reenviosMaximos,
+                             StatusCodigoVerificacao status,
+                             OffsetDateTime enviadoEm,
+                             OffsetDateTime confirmadoEm,
+                             OffsetDateTime expiraEm) {
         this.id = Objects.requireNonNull(id, "id é obrigatório");
         this.canal = Objects.requireNonNull(canal, "canal é obrigatório");
         this.destino = Objects.requireNonNull(destino, "destino é obrigatório");
         this.codigoHash = Objects.requireNonNull(codigoHash, "codigoHash é obrigatório");
+        this.tentativas = tentativas;
         this.tentativasMaximas = tentativasMaximas;
+        this.reenvios = reenvios;
         this.reenviosMaximos = reenviosMaximos;
         this.status = Objects.requireNonNull(status, "status é obrigatório");
         this.enviadoEm = enviadoEm;
+        this.confirmadoEm = confirmadoEm;
         this.expiraEm = Objects.requireNonNull(expiraEm, "expiraEm é obrigatório");
-        this.tentativas = 0;
-        this.reenvios = 0;
     }
 
     public UUID getId() {

@@ -1,6 +1,11 @@
 package com.eickrono.api.identidade.apresentacao.api;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,26 +58,16 @@ import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.ConviteOrganizacional;
-import com.eickrono.api.identidade.dominio.modelo.EventoOfflineDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
 import com.eickrono.api.identidade.dominio.modelo.SexoPessoaCadastro;
 import com.eickrono.api.identidade.dominio.modelo.StatusConviteOrganizacional;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TipoEventoOfflineDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
-import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
 import com.eickrono.api.identidade.dominio.repositorio.CadastroContaRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.ConviteOrganizacionalRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.EventoOfflineDispositivoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
 import com.eickrono.api.identidade.support.ClienteAdministracaoCadastroKeycloakStubConfiguration;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
@@ -102,12 +97,6 @@ class RegistroDispositivoControllerIT {
     private CodigoCapturador codigoCapturador;
 
     @Autowired
-    private TokenDispositivoRepositorio tokenDispositivoRepositorio;
-
-    @Autowired
-    private EventoOfflineDispositivoRepositorio eventoOfflineDispositivoRepositorio;
-
-    @Autowired
     private CadastroContaInternaServico cadastroContaInternaServico;
 
     @Autowired
@@ -115,15 +104,6 @@ class RegistroDispositivoControllerIT {
 
     @Autowired
     private CadastroContaRepositorio cadastroContaRepositorio;
-
-    @Autowired
-    private PessoaRepositorio pessoaRepositorio;
-
-    @Autowired
-    private FormaAcessoRepositorio formaAcessoRepositorio;
-
-    @Autowired
-    private PerfilIdentidadeRepositorio perfilIdentidadeRepositorio;
 
     @Autowired
     private ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio;
@@ -160,25 +140,10 @@ class RegistroDispositivoControllerIT {
 
     @BeforeEach
     public void setUp() {
-        tokenDispositivoRepositorio().deleteAll();
-        eventoOfflineDispositivoRepositorio().deleteAll();
-        jdbcTemplate.update(
-                "DELETE FROM autenticacao.usuarios_formas_acesso WHERE identificador_externo = ?",
-                EMAIL_CONTA_PROJETO_ATUAL
-        );
-        jdbcTemplate.update(
-                "DELETE FROM autenticacao.usuarios_clientes_ecossistema WHERE usuario_id IN (SELECT id FROM autenticacao.usuarios WHERE sub_remoto = ?)",
-                SUB_CONTA_PROJETO_ATUAL
-        );
-        jdbcTemplate.update(
-                "DELETE FROM autenticacao.usuarios WHERE sub_remoto = ?",
-                SUB_CONTA_PROJETO_ATUAL
-        );
+        limparModeloCanonicoVolatil();
         cadastroContaRepositorio.findAll()
                 .forEach(cadastroConta -> sincronizacaoModeloMultiappService.removerCadastro(cadastroConta.getCadastroId()));
-        formaAcessoRepositorio.deleteAll();
-        perfilIdentidadeRepositorio.deleteAll();
-        pessoaRepositorio.deleteAll();
+        limparModeloCanonicoVolatil();
         cadastroContaRepositorio.deleteAll();
         codigoCapturador().limpar();
         codigosCadastroEmail.clear();
@@ -232,14 +197,6 @@ class RegistroDispositivoControllerIT {
 
     private CodigoCapturador codigoCapturador() {
         return Objects.requireNonNull(codigoCapturador);
-    }
-
-    private TokenDispositivoRepositorio tokenDispositivoRepositorio() {
-        return Objects.requireNonNull(tokenDispositivoRepositorio);
-    }
-
-    private EventoOfflineDispositivoRepositorio eventoOfflineDispositivoRepositorio() {
-        return Objects.requireNonNull(eventoOfflineDispositivoRepositorio);
     }
 
     @Test
@@ -329,9 +286,8 @@ class RegistroDispositivoControllerIT {
                         .content(payloadEventosOffline))
                 .andExpect(status().isAccepted());
 
-        assertThat(eventoOfflineDispositivoRepositorio().findAll())
-                .extracting(EventoOfflineDispositivo::getTipoEvento)
-                .contains(TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO);
+        assertThat(tiposEventosOfflineCanonicos())
+                .contains(TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO.name());
 
         // Revogação
         mockMvc().perform(post("/identidade/dispositivos/revogar")
@@ -348,9 +304,8 @@ class RegistroDispositivoControllerIT {
                 .andReturn();
         assertThat(revogado.getResponse().getContentAsString()).contains("DEVICE_TOKEN_REVOKED");
 
-        Optional<TokenDispositivo> tokenPersistido = tokenDispositivoRepositorio().findAll().stream().findFirst();
-        assertThat(tokenPersistido).isPresent();
-        assertThat(tokenPersistido.get().getMotivoRevogacao()).contains(MotivoRevogacaoToken.SOLICITACAO_CLIENTE);
+        assertThat(motivosRevogacaoTokensCanonicos())
+                .contains(MotivoRevogacaoToken.SOLICITACAO_CLIENTE.name());
     }
 
     @Test
@@ -432,11 +387,10 @@ class RegistroDispositivoControllerIT {
         );
         String codigo = Optional.ofNullable(codigosCadastroEmail.get(cadastro.cadastroId()))
                 .orElseThrow(() -> new IllegalStateException("Codigo de cadastro nao capturado"));
-        Pessoa pessoaPendente = pessoaRepositorio.findBySub(cadastro.subjectRemoto())
-                .orElseThrow(() -> new IllegalStateException("Pessoa pendente nao encontrada"));
+        Long pessoaIdCentral = pessoaIdCentralPorSub(cadastro.subjectRemoto());
         when(provisionadorPerfilSistemaServico.provisionarCadastroConfirmado(
                 org.mockito.ArgumentMatchers.any(CadastroConta.class),
-                org.mockito.ArgumentMatchers.eq(pessoaPendente.getId())))
+                org.mockito.ArgumentMatchers.eq(pessoaIdCentral)))
                 .thenReturn(new ProvisionamentoPerfilSistemaRealizado(
                         "usuario-jane-001",
                         "ATIVO"
@@ -641,32 +595,15 @@ class RegistroDispositivoControllerIT {
 
     @Test
     void deveBloquearSessaoSocialQuandoPerfilSistemaEncontradoAindaNaoPossuirEmailVerificado() throws Exception {
-        Pessoa pessoa = pessoaRepositorio.save(new Pessoa(
+        criarUsuarioCanonicoComFormaSocial(
                 "sub-conta-local",
                 "face@eickrono.com",
                 "Pessoa Face",
-                java.util.Set.of(),
-                java.util.Set.of(),
-                OffsetDateTime.parse("2026-04-01T10:00:00Z")
-        ));
-        formaAcessoRepositorio.save(new FormaAcesso(
-                pessoa,
-                TipoFormaAcesso.EMAIL_SENHA,
-                "EMAIL",
-                "face@eickrono.com",
-                true,
-                OffsetDateTime.parse("2026-04-01T10:00:00Z"),
-                null
-        ));
-        formaAcessoRepositorio.save(new FormaAcesso(
-                pessoa,
-                TipoFormaAcesso.SOCIAL,
+                false,
                 "FACEBOOK",
                 "facebook-user-123",
-                false,
-                OffsetDateTime.parse("2026-04-01T10:00:00Z"),
                 OffsetDateTime.parse("2026-04-01T10:00:00Z")
-        ));
+        );
         CadastroConta cadastro = salvarCadastroContaComSincronizacao(new CadastroConta(
                 UUID.randomUUID(),
                 "sub-conta-local",
@@ -692,12 +629,12 @@ class RegistroDispositivoControllerIT {
 
         when(clienteContextoPessoaPerfilSistema.buscarPorSub("usuario-social-facebook"))
                 .thenReturn(Optional.empty());
-        when(clienteContextoPessoaPerfilSistema.buscarPorPessoaId(pessoa.getId()))
+        when(clienteContextoPessoaPerfilSistema.buscarPorSub("sub-conta-local"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
-                        pessoa.getId(),
-                        pessoa.getSub(),
-                        pessoa.getEmail(),
-                        pessoa.getNome(),
+                        123L,
+                        "sub-conta-local",
+                        "face@eickrono.com",
+                        "Pessoa Face",
                         "usuario-001",
                         "ATIVO"
                 )));
@@ -743,38 +680,21 @@ class RegistroDispositivoControllerIT {
     void deveReconhecerContaJaVinculadaPorFormaAcessoSocialQuandoSubAindaNaoPossuiContextoLocal() throws Exception {
         when(clienteContextoPessoaPerfilSistema.buscarPorSub("usuario-xyz"))
                 .thenReturn(Optional.empty());
-        Pessoa pessoa = pessoaRepositorio.save(new Pessoa(
-                "sub-conta-local",
+        criarUsuarioCanonicoComFormaSocial(
+                "sub-conta-local-google",
                 "teste@eickrono.com",
                 "Usuario Teste",
-                java.util.Set.of(),
-                java.util.Set.of(),
-                OffsetDateTime.parse("2026-03-19T10:00:00Z")
-        ));
-        formaAcessoRepositorio.save(new FormaAcesso(
-                pessoa,
-                TipoFormaAcesso.EMAIL_SENHA,
-                "EMAIL",
-                "teste@eickrono.com",
                 true,
-                OffsetDateTime.parse("2026-03-19T10:00:00Z"),
-                OffsetDateTime.parse("2026-03-19T10:00:00Z")
-        ));
-        formaAcessoRepositorio.save(new FormaAcesso(
-                pessoa,
-                TipoFormaAcesso.SOCIAL,
                 "GOOGLE",
                 "google-user-123",
-                false,
-                OffsetDateTime.parse("2026-03-19T10:05:00Z"),
-                OffsetDateTime.parse("2026-03-19T10:05:00Z")
-        ));
-        when(clienteContextoPessoaPerfilSistema.buscarPorPessoaId(pessoa.getId()))
+                OffsetDateTime.parse("2026-03-19T10:00:00Z")
+        );
+        when(clienteContextoPessoaPerfilSistema.buscarPorSub("sub-conta-local-google"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
-                        pessoa.getId(),
-                        pessoa.getSub(),
-                        pessoa.getEmail(),
-                        pessoa.getNome(),
+                        123L,
+                        "sub-conta-local-google",
+                        "teste@eickrono.com",
+                        "Usuario Teste",
                         "usuario-001",
                         "ATIVO"
                 )));
@@ -833,6 +753,50 @@ class RegistroDispositivoControllerIT {
                 .andReturn();
 
         return objectMapper().readValue(resultado.getResponse().getContentAsByteArray(), RegistroDispositivoResponse.class);
+    }
+
+    private void limparModeloCanonicoVolatil() {
+        jdbcTemplate.update("DELETE FROM dispositivos.eventos_offline_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.tokens_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.codigos_verificacao_dispositivo");
+        jdbcTemplate.update("DELETE FROM dispositivos.dispositivos_confiaveis");
+        jdbcTemplate.update("DELETE FROM dispositivos.registros_dispositivo");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios_formas_acesso");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios_clientes_ecossistema");
+        jdbcTemplate.update("DELETE FROM autenticacao.cadastros_conta");
+        jdbcTemplate.update("DELETE FROM autenticacao.recuperacoes_senha");
+        jdbcTemplate.update("DELETE FROM autenticacao.usuarios");
+        jdbcTemplate.update("DELETE FROM identidade.contatos_email");
+        jdbcTemplate.update("DELETE FROM identidade.contatos_telefone");
+        jdbcTemplate.update("DELETE FROM identidade.pessoas");
+    }
+
+    private java.util.List<String> tiposEventosOfflineCanonicos() {
+        return jdbcTemplate.queryForList("""
+                SELECT tipo_evento
+                FROM dispositivos.eventos_offline_dispositivo
+                ORDER BY registrado_em
+                """, String.class);
+    }
+
+    private java.util.List<String> motivosRevogacaoTokensCanonicos() {
+        return jdbcTemplate.queryForList("""
+                SELECT motivo_revogacao
+                FROM dispositivos.tokens_dispositivo
+                WHERE motivo_revogacao IS NOT NULL
+                ORDER BY revogado_em
+                """, String.class);
+    }
+
+    private Long pessoaIdCentralPorSub(final String sub) {
+        return jdbcTemplate.queryForObject("""
+                SELECT p.pessoa_id_central
+                FROM autenticacao.usuarios u
+                JOIN identidade.pessoas p
+                  ON p.id = u.pessoa_id
+                WHERE u.sub_remoto = ?
+                LIMIT 1
+                """, Long.class, sub);
     }
 
     private ConfirmacaoRegistroResponse confirmarRegistro(UUID registroId, String codigoSms, String codigoEmail) throws Exception {
@@ -962,6 +926,146 @@ class RegistroDispositivoControllerIT {
                 agora,
                 agora,
                 null);
+    }
+
+    private void criarUsuarioCanonicoComFormaSocial(final String subRemoto,
+                                                     final String email,
+                                                     final String nome,
+                                                     final boolean emailVerificado,
+                                                     final String provedorSocial,
+                                                     final String identificadorSocial,
+                                                     final OffsetDateTime agora) {
+        final String emailNormalizado = email.trim().toLowerCase(Locale.ROOT);
+        final UUID usuarioId = gerarUuidDeterministico("autenticacao.usuario:" + subRemoto);
+        final UUID pessoaId = gerarUuidDeterministico("identidade.pessoa:" + subRemoto);
+        final UUID emailId = gerarUuidDeterministico("identidade.email:" + emailNormalizado);
+
+        jdbcTemplate.update("""
+                INSERT INTO identidade.pessoas (
+                    id,
+                    nome_completo,
+                    nome_exibicao,
+                    tipo_pessoa,
+                    status_identidade,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                pessoaId,
+                nome,
+                nome,
+                "FISICA",
+                "ATIVA",
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO identidade.contatos_email (
+                    id,
+                    pessoa_id,
+                    email_normalizado,
+                    principal,
+                    verificado_em,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                emailId,
+                pessoaId,
+                emailNormalizado,
+                true,
+                emailVerificado ? agora : null,
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO autenticacao.usuarios (
+                    id,
+                    pessoa_id,
+                    sub_remoto,
+                    status_global,
+                    credencial_local_habilitada,
+                    ultimo_login_em,
+                    criado_em,
+                    atualizado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                usuarioId,
+                pessoaId,
+                subRemoto,
+                "ATIVO",
+                true,
+                null,
+                agora,
+                agora);
+        jdbcTemplate.update("""
+                INSERT INTO autenticacao.usuarios_formas_acesso (
+                    id,
+                    usuario_id,
+                    email_id,
+                    tipo,
+                    provedor,
+                    identificador_externo,
+                    principal,
+                    verificado_em,
+                    vinculado_em,
+                    desvinculado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                gerarUuidDeterministico("autenticacao.forma_acesso:EMAIL_SENHA:EMAIL:" + emailNormalizado),
+                usuarioId,
+                emailId,
+                "EMAIL_SENHA",
+                "EMAIL",
+                emailNormalizado,
+                true,
+                emailVerificado ? agora : null,
+                agora,
+                null);
+        jdbcTemplate.update("""
+                INSERT INTO autenticacao.usuarios_formas_acesso (
+                    id,
+                    usuario_id,
+                    email_id,
+                    tipo,
+                    provedor,
+                    identificador_externo,
+                    principal,
+                    verificado_em,
+                    vinculado_em,
+                    desvinculado_em
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                gerarUuidDeterministico("autenticacao.forma_acesso:SOCIAL:" + provedorSocial + ":" + identificadorSocial),
+                usuarioId,
+                null,
+                "SOCIAL",
+                provedorSocial,
+                identificadorSocial,
+                false,
+                agora,
+                agora,
+                null);
+    }
+
+    private UUID gerarUuidDeterministico(final String material) {
+        try {
+            MessageDigest messageDigest = MessageDigest.getInstance("MD5");
+            byte[] digest = messageDigest.digest(material.getBytes(StandardCharsets.UTF_8));
+            String hex = HexFormat.of().formatHex(digest);
+            return UUID.fromString(
+                    hex.substring(0, 8) + "-"
+                            + hex.substring(8, 12) + "-"
+                            + hex.substring(12, 16) + "-"
+                            + hex.substring(16, 20) + "-"
+                            + hex.substring(20, 32)
+            );
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("Algoritmo MD5 não disponível para geração de UUID determinístico.", ex);
+        }
     }
 
     private Long buscarClienteEcossistemaId(final String codigoProjeto) {

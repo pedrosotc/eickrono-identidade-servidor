@@ -11,6 +11,7 @@ import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfil
 import com.eickrono.api.identidade.aplicacao.servico.ClienteAdministracaoVinculosSociaisKeycloak;
 import com.eickrono.api.identidade.aplicacao.servico.LocalizadorCadastroContaSessaoSocialJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
+import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
 import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
@@ -20,12 +21,7 @@ import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoRequest;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoSessaoResponse;
 import com.eickrono.api.identidade.apresentacao.dto.RevogarTokenRequest;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
 import com.eickrono.api.identidade.aplicacao.servico.OfflineDispositivoService;
 import com.eickrono.api.identidade.aplicacao.servico.ResolvedorProjetoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
@@ -64,8 +60,7 @@ public class RegistroDispositivoController {
     private final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
     private final LocalizadorCadastroContaSessaoSocialJdbc localizadorCadastroContaSessaoSocial;
     private final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
-    private final FormaAcessoRepositorio formaAcessoRepositorio;
-    private final PessoaRepositorio pessoaRepositorio;
+    private final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
 
     public RegistroDispositivoController(RegistroDispositivoService registroDispositivoService,
                                          OfflineDispositivoService offlineDispositivoService,
@@ -75,8 +70,7 @@ public class RegistroDispositivoController {
                                          ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
                                          LocalizadorCadastroContaSessaoSocialJdbc localizadorCadastroContaSessaoSocial,
                                          LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail,
-                                         FormaAcessoRepositorio formaAcessoRepositorio,
-                                         PessoaRepositorio pessoaRepositorio) {
+                                         LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso) {
         this.registroDispositivoService = registroDispositivoService;
         this.offlineDispositivoService = offlineDispositivoService;
         this.registroDispositivoLoginSilenciosoService = registroDispositivoLoginSilenciosoService;
@@ -85,8 +79,7 @@ public class RegistroDispositivoController {
         this.resolvedorProjetoFluxoPublico = resolvedorProjetoFluxoPublico;
         this.localizadorCadastroContaSessaoSocial = localizadorCadastroContaSessaoSocial;
         this.localizadorPerfilSistemaProjetoPorEmail = localizadorPerfilSistemaProjetoPorEmail;
-        this.formaAcessoRepositorio = formaAcessoRepositorio;
-        this.pessoaRepositorio = pessoaRepositorio;
+        this.localizadorUsuarioFormaAcesso = localizadorUsuarioFormaAcesso;
     }
 
     @PostMapping("/registro")
@@ -292,13 +285,12 @@ public class RegistroDispositivoController {
         }
 
         for (IdentidadeFederadaKeycloak identidadeFederada : listarIdentidadesFederadasSeguras(usuarioSub)) {
-            Optional<ContextoPessoaPerfilSistema> contextoPorFormaAcesso = formaAcessoRepositorio
-                    .findByTipoAndProvedorAndIdentificador(
-                            TipoFormaAcesso.SOCIAL,
+            Optional<ContextoPessoaPerfilSistema> contextoPorFormaAcesso = localizadorUsuarioFormaAcesso
+                    .localizarSubPorFormaSocial(
                             identidadeFederada.provedor().getAliasFormaAcesso(),
                             identidadeFederada.identificadorCanonico()
                     )
-                    .flatMap(formaAcesso -> clienteContextoPessoaPerfilSistema.buscarPorPessoaId(formaAcesso.getPessoa().getId()));
+                    .flatMap(clienteContextoPessoaPerfilSistema::buscarPorSub);
             if (contextoPorFormaAcesso.isPresent()) {
                 return contextoPorFormaAcesso;
             }
@@ -413,23 +405,13 @@ public class RegistroDispositivoController {
     }
 
     private boolean emailPrincipalLocalVerificado(final ContextoPessoaPerfilSistema contexto) {
-        Optional<Pessoa> pessoa = Optional.ofNullable(contexto.pessoaId())
-                .flatMap(pessoaRepositorio::findById);
-        if (pessoa.isEmpty()) {
-            pessoa = Optional.ofNullable(contexto.sub())
-                    .filter(StringUtils::hasText)
-                    .flatMap(pessoaRepositorio::findBySub);
-        }
-        if (pessoa.isEmpty()) {
+        if (contexto == null) {
             return true;
         }
-        Optional<FormaAcesso> formaAcessoEmail = formaAcessoRepositorio.findByPessoaAndTipoAndPrincipalTrue(
-                pessoa.orElseThrow(),
-                TipoFormaAcesso.EMAIL_SENHA
-        );
-        return formaAcessoEmail
-                .map(FormaAcesso::getVerificadoEm)
-                .isPresent();
+        if (StringUtils.hasText(contexto.sub())) {
+            return localizadorUsuarioFormaAcesso.emailPrincipalVerificadoPorSub(contexto.sub());
+        }
+        return localizadorUsuarioFormaAcesso.emailPrincipalVerificadoPorEmail(contexto.emailPrincipal());
     }
 
     private java.util.List<IdentidadeFederadaKeycloak> listarIdentidadesFederadasSeguras(final String usuarioSub) {

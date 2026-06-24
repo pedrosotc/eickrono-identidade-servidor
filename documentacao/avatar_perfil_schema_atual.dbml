@@ -230,7 +230,7 @@ Table cadastros_conta {
   produto_exibicao varchar(128) [note: 'Nome de produto congelado no cadastro para mensagens, telas e e-mails do processo.']
   canal_exibicao varchar(64) [note: 'Canal congelado no cadastro para indicar por onde o processo foi iniciado, como app ou web.']
   empresa_exibicao varchar(128) [note: 'Nome de empresa congelado no cadastro para mensagens e telas do processo.']
-  ambiente_exibicao varchar(32) [note: 'Ambiente congelado no cadastro para diferenciar contexto de exibicao, por exemplo desenvolvimento, homologacao ou producao.']
+  ambiente_exibicao varchar(32) [note: 'Ambiente congelado no cadastro para diferenciar contexto de exibicao, por exemplo desenvolvimento, staging ou producao.']
 
   indexes {
     email_principal [name: 'idx_cadastros_conta_email_principal']

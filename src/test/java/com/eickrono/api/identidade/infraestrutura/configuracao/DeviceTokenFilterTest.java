@@ -5,10 +5,9 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -18,14 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
-import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
+import com.eickrono.api.identidade.aplicacao.servico.DispositivoCanonicoJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.ResultadoValidacaoTokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.servico.StatusValidacaoTokenDispositivo;
 
@@ -113,7 +105,7 @@ class DeviceTokenFilterTest {
 
         tokenDispositivoService.configurarResultado(new ResultadoValidacaoTokenDispositivo(
                 StatusValidacaoTokenDispositivo.VALIDO,
-                criarToken().getExpiraEm()));
+                OffsetDateTime.now(Clock.systemUTC()).plusHours(24)));
 
         filter.doFilter(request, response, chain);
 
@@ -141,55 +133,6 @@ class DeviceTokenFilterTest {
         return new JwtAuthenticationToken(jwt, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_cliente")));
     }
 
-    private TokenDispositivo criarToken() {
-        RegistroDispositivo registro = new RegistroDispositivo(
-                UUID.randomUUID(),
-                "usuario-xyz",
-                "teste@eickrono.com",
-                "+551199999999",
-                "fingerprint",
-                "plataforma",
-                "1.0.0",
-                null,
-                StatusRegistroDispositivo.CONFIRMADO,
-                OffsetDateTime.now(Clock.systemUTC()),
-                OffsetDateTime.now(Clock.systemUTC()).plusHours(9)
-        );
-        return new TokenDispositivo(
-                UUID.randomUUID(),
-                registro,
-                criarDispositivo(),
-                "usuario-xyz",
-                "fingerprint",
-                "plataforma",
-                "1.0.0",
-                "hash",
-                StatusTokenDispositivo.ATIVO,
-                OffsetDateTime.now(Clock.systemUTC()),
-                OffsetDateTime.now(Clock.systemUTC()).plusHours(24)
-        );
-    }
-
-    private DispositivoIdentidade criarDispositivo() {
-        OffsetDateTime agora = OffsetDateTime.now(Clock.systemUTC());
-        Pessoa pessoa = new Pessoa(
-                "usuario-xyz",
-                "teste@eickrono.com",
-                "Pessoa Teste",
-                Set.of("CLIENTE"),
-                Set.of("ROLE_cliente"),
-                agora);
-        return new DispositivoIdentidade(
-                pessoa,
-                "fingerprint",
-                "plataforma",
-                "1.0.0",
-                null,
-                StatusDispositivoIdentidade.ATIVO,
-                agora,
-                agora);
-    }
-
     private static class TokenDispositivoServiceStub extends com.eickrono.api.identidade.aplicacao.servico.TokenDispositivoService {
 
         private ResultadoValidacaoTokenDispositivo resultado =
@@ -197,7 +140,9 @@ class DeviceTokenFilterTest {
         private Optional<String> ultimoUsuario = Optional.empty();
 
         TokenDispositivoServiceStub() {
-            super(null, new com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties(), Clock.systemUTC());
+            super(mock(DispositivoCanonicoJdbc.class),
+                    new com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties(),
+                    Clock.systemUTC());
         }
 
         void configurarResultado(ResultadoValidacaoTokenDispositivo resultado) {
@@ -212,18 +157,6 @@ class DeviceTokenFilterTest {
         public ResultadoValidacaoTokenDispositivo validarToken(String usuarioSub, String tokenClaro) {
             this.ultimoUsuario = Optional.ofNullable(usuarioSub);
             return resultado;
-        }
-
-        @Override
-        public TokenEmitido emitirToken(RegistroDispositivo registro,
-                                        DispositivoIdentidade dispositivo,
-                                        String usuarioSub) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void revogarTokensAtivos(String usuarioSub, MotivoRevogacaoToken motivo) {
-            throw new UnsupportedOperationException();
         }
     }
 }

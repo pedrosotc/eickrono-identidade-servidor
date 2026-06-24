@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -24,13 +25,12 @@ class ResolvedorContextoFluxoPublicoTest {
     private ResolvedorContextoFluxoPublico resolvedor;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         resolvedor = new ResolvedorContextoFluxoPublico(jdbcTemplate);
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
     void deveResolverContextoPeloModeloMultiappCanonico() throws Exception {
         ResultSet resultSet = mock(ResultSet.class);
         when(resultSet.getObject("atualizado_em", OffsetDateTime.class))
@@ -41,13 +41,13 @@ class ResolvedorContextoFluxoPublicoTest {
         when(resultSet.getString("produto_exibicao")).thenReturn("Thimisu");
         when(resultSet.getString("canal_exibicao")).thenReturn("mobile");
         when(resultSet.getString("empresa_exibicao")).thenReturn("Eickrono");
-        when(resultSet.getString("ambiente_exibicao")).thenReturn("hml");
+        when(resultSet.getString("ambiente_exibicao")).thenReturn("stg");
         when(jdbcTemplate.query(
                 anyString(),
                 any(MapSqlParameterSource.class),
-                any(RowMapper.class)
+                ArgumentMatchers.<RowMapper<?>>any()
         )).thenAnswer(invocation -> {
-            RowMapper<Object> rowMapper = invocation.getArgument(2);
+            RowMapper<?> rowMapper = invocation.getArgument(2);
             return List.of(rowMapper.mapRow(resultSet, 0));
         });
 
@@ -62,11 +62,15 @@ class ResolvedorContextoFluxoPublicoTest {
         assertThat(contexto.produtoExibicao()).isEqualTo("Thimisu");
         assertThat(contexto.canalExibicao()).isEqualTo("mobile");
         assertThat(contexto.empresaExibicao()).isEqualTo("Eickrono");
-        assertThat(contexto.ambienteExibicao()).isEqualTo("hml");
+        assertThat(contexto.ambienteExibicao()).isEqualTo("stg");
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbcTemplate).query(sqlCaptor.capture(), paramsCaptor.capture(), any(RowMapper.class));
+        verify(jdbcTemplate).query(
+                sqlCaptor.capture(),
+                paramsCaptor.capture(),
+                ArgumentMatchers.<RowMapper<?>>any()
+        );
         assertThat(sqlCaptor.getValue()).contains("autenticacao.cadastros_conta");
         assertThat(sqlCaptor.getValue()).contains("identidade.contatos_email");
         assertThat(sqlCaptor.getValue()).contains("email.email_normalizado = :email");

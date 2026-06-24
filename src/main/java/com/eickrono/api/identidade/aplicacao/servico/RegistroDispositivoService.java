@@ -2,17 +2,13 @@ package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
+import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.CodigoVerificacao;
-import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusCodigoVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.CodigoVerificacaoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RegistroDispositivoRepositorio;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
 import com.eickrono.api.identidade.apresentacao.dto.ReenvioCodigoRequest;
@@ -54,8 +50,7 @@ public class RegistroDispositivoService {
     private static final String HMAC_ALG = "HmacSHA256";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    private final RegistroDispositivoRepositorio registroRepositorio;
-    private final CodigoVerificacaoRepositorio codigoRepositorio;
+    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
     private final TokenDispositivoService tokenDispositivoService;
     private final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
@@ -63,22 +58,18 @@ public class RegistroDispositivoService {
     private final AuditoriaService auditoriaService;
     private final Map<CanalVerificacao, CanalEnvioCodigo> canaisEnvio;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
-    public RegistroDispositivoService(RegistroDispositivoRepositorio registroRepositorio,
-                                      CodigoVerificacaoRepositorio codigoRepositorio,
+    public RegistroDispositivoService(DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
                                       TokenDispositivoService tokenDispositivoService,
                                       ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
                                       DispositivoIdentidadeService dispositivoIdentidadeService,
                                       DispositivoProperties propriedades,
                                       AuditoriaService auditoriaService,
                                       List<CanalEnvioCodigo> canaisEnvio,
-                                      Clock clock,
-                                      SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
-        this.registroRepositorio = registroRepositorio;
-        this.codigoRepositorio = codigoRepositorio;
+                                      Clock clock) {
+        this.dispositivoCanonicoJdbc = dispositivoCanonicoJdbc;
         this.tokenDispositivoService = tokenDispositivoService;
         this.clienteContextoPessoaPerfilSistema = clienteContextoPessoaPerfilSistema;
         this.dispositivoIdentidadeService = dispositivoIdentidadeService;
@@ -86,31 +77,6 @@ public class RegistroDispositivoService {
         this.auditoriaService = auditoriaService;
         this.canaisEnvio = construirMapaCanais(canaisEnvio);
         this.clock = clock;
-        this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
-    }
-
-    public RegistroDispositivoService(final RegistroDispositivoRepositorio registroRepositorio,
-                                      final CodigoVerificacaoRepositorio codigoRepositorio,
-                                      final TokenDispositivoService tokenDispositivoService,
-                                      final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
-                                      final DispositivoIdentidadeService dispositivoIdentidadeService,
-                                      final DispositivoProperties propriedades,
-                                      final AuditoriaService auditoriaService,
-                                      final List<CanalEnvioCodigo> canaisEnvio,
-                                      final Clock clock) {
-        this(
-                registroRepositorio,
-                codigoRepositorio,
-                tokenDispositivoService,
-                new ClienteContextoPessoaPerfilSistemaLegado(Objects.requireNonNull(provisionamentoIdentidadeService,
-                        "provisionamentoIdentidadeService é obrigatório")),
-                dispositivoIdentidadeService,
-                propriedades,
-                auditoriaService,
-                canaisEnvio,
-                clock,
-                null
-        );
     }
 
     @Transactional
@@ -151,8 +117,7 @@ public class RegistroDispositivoService {
         }
         codigosGerados.forEach(codigo -> registro.adicionarCodigo(codigo.entidade()));
 
-        registroRepositorio.save(registro);
-        sincronizarRegistroSeConfigurado(registro);
+        dispositivoCanonicoJdbc.salvarRegistro(registro);
 
         codigosGerados.forEach(this::enviarCodigo);
 
@@ -180,7 +145,7 @@ public class RegistroDispositivoService {
         if (id == null) {
             throw new IllegalArgumentException("Id do registro obrigatorio.");
         }
-        RegistroDispositivo registro = registroRepositorio.findById(id)
+        RegistroDispositivo registro = dispositivoCanonicoJdbc.buscarRegistro(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registro não encontrado"));
         OffsetDateTime agora = OffsetDateTime.now(clock);
 
@@ -189,7 +154,7 @@ public class RegistroDispositivoService {
         }
         if (registro.getExpiraEm().isBefore(agora)) {
             registro.definirStatus(StatusRegistroDispositivo.EXPIRADO, agora);
-            sincronizarRegistroSeConfigurado(registro);
+            dispositivoCanonicoJdbc.salvarRegistro(registro);
             throw new ResponseStatusException(HttpStatus.GONE, "Registro expirado");
         }
 
@@ -201,7 +166,7 @@ public class RegistroDispositivoService {
             registro.codigoPorCanal(CanalVerificacao.SMS)
                     .ifPresent(codigoSms -> validarCodigo(codigoSms, request.getCodigoSms(), agora));
         } catch (ResponseStatusException ex) {
-            sincronizarRegistroSeConfigurado(registro);
+            dispositivoCanonicoJdbc.salvarRegistro(registro);
             throw ex;
         }
 
@@ -212,10 +177,10 @@ public class RegistroDispositivoService {
         registro.definirUsuarioSub(usuarioSub);
         registro.definirPessoaIdPerfil(pessoaIdPerfil);
         registro.definirStatus(StatusRegistroDispositivo.CONFIRMADO, agora);
-        DispositivoIdentidade dispositivo = dispositivoIdentidadeService.garantirDispositivo(usuarioSub, pessoaIdPerfil, registro);
+        dispositivoCanonicoJdbc.salvarRegistro(registro);
+        DispositivoCanonico dispositivo = dispositivoIdentidadeService.garantirDispositivo(usuarioSub, pessoaIdPerfil, registro);
 
         ConfirmacaoRegistroResponse response = emitirToken(registro, dispositivo, usuarioSub, agora);
-        sincronizarRegistroSeConfigurado(registro);
 
         auditoriaService.registrarEvento("DISPOSITIVO_VERIFICACAO_SUCESSO",
                 usuarioSub,
@@ -231,7 +196,7 @@ public class RegistroDispositivoService {
         if (id == null) {
             throw new IllegalArgumentException("Id do registro obrigatorio.");
         }
-        RegistroDispositivo registro = registroRepositorio.findById(id)
+        RegistroDispositivo registro = dispositivoCanonicoJdbc.buscarRegistro(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registro não encontrado"));
         OffsetDateTime agora = OffsetDateTime.now(clock);
         if (registro.getStatus() != StatusRegistroDispositivo.PENDENTE) {
@@ -239,7 +204,7 @@ public class RegistroDispositivoService {
         }
         if (registro.getExpiraEm().isBefore(agora)) {
             registro.definirStatus(StatusRegistroDispositivo.EXPIRADO, agora);
-            sincronizarRegistroSeConfigurado(registro);
+            dispositivoCanonicoJdbc.salvarRegistro(registro);
             throw new ResponseStatusException(HttpStatus.GONE, "Registro expirado");
         }
 
@@ -258,7 +223,7 @@ public class RegistroDispositivoService {
         }
 
         registro.incrementarReenvios();
-        sincronizarRegistroSeConfigurado(registro);
+        dispositivoCanonicoJdbc.salvarRegistro(registro);
 
         auditoriaService.registrarEvento("DISPOSITIVO_CODIGO_REENVIADO",
                 registro.getUsuarioSub().orElse(registro.getEmail()),
@@ -268,14 +233,11 @@ public class RegistroDispositivoService {
     @Transactional
     public void expirarRegistrosPendentes() {
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        List<RegistroDispositivo> expirados = registroRepositorio.findByStatusInAndExpiraEmBefore(
-                List.of(StatusRegistroDispositivo.PENDENTE),
-                agora
-        );
+        List<RegistroDispositivo> expirados = dispositivoCanonicoJdbc.listarRegistrosPendentesExpirados(agora);
         for (RegistroDispositivo registro : expirados) {
             registro.definirStatus(StatusRegistroDispositivo.EXPIRADO, agora);
             registro.getCodigos().forEach(codigo -> codigo.marcarComoExpirado());
-            sincronizarRegistroSeConfigurado(registro);
+            dispositivoCanonicoJdbc.salvarRegistro(registro);
             auditoriaService.registrarEvento("DISPOSITIVO_REGISTRO_EXPIRADO",
                     registro.getUsuarioSub().orElse(registro.getEmail()),
                     "Registro expirado pelo scheduler");
@@ -289,8 +251,7 @@ public class RegistroDispositivoService {
         Objects.requireNonNull(token, "token é obrigatório");
         tokenDispositivoService.validarTokenAtivo(usuarioSub, token)
                 .ifPresentOrElse(entidade -> {
-                    entidade.revogar(motivo, OffsetDateTime.now(clock));
-                    sincronizarTokenSeConfigurado(entidade);
+                    tokenDispositivoService.revogarToken(entidade, motivo);
                     auditoriaService.registrarEvento("DISPOSITIVO_TOKEN_REVOGADO",
                             usuarioSub,
                             "Token revogado pelo cliente");
@@ -298,15 +259,15 @@ public class RegistroDispositivoService {
     }
 
     private ConfirmacaoRegistroResponse emitirToken(RegistroDispositivo registro,
-                                                    DispositivoIdentidade dispositivo,
+                                                    DispositivoCanonico dispositivo,
                                                     String usuarioSub,
                                                     OffsetDateTime agora) {
         TokenDispositivoService.TokenEmitido tokenEmitido = tokenDispositivoService.emitirToken(registro, dispositivo, usuarioSub);
         return new ConfirmacaoRegistroResponse(
                 tokenEmitido.tokenClaro(),
-                tokenEmitido.entidade().getExpiraEm(),
+                tokenEmitido.entidade().expiraEm(),
                 registro.getId(),
-                tokenEmitido.entidade().getEmitidoEm()
+                tokenEmitido.entidade().emitidoEm()
         );
     }
 
@@ -340,7 +301,6 @@ public class RegistroDispositivoService {
         OffsetDateTime novaExpiracao = agora.plusHours(propriedades.getCodigo().getExpiracaoHoras());
         CodigoGerado novoCodigo = gerarCodigo(registro, canal, destino, agora, novaExpiracao);
         codigo.atualizarCodigo(novoCodigo.entidade().getCodigoHash(), agora, novaExpiracao);
-        codigoRepositorio.save(codigo);
         enviarCodigo(new CodigoGerado(codigo, novoCodigo.codigoClaro()));
         return true;
     }
@@ -452,56 +412,4 @@ public class RegistroDispositivoService {
     private record CodigoGerado(CodigoVerificacao entidade, String codigoClaro) {
     }
 
-    private void sincronizarRegistroSeConfigurado(final RegistroDispositivo registro) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarRegistroDispositivo(registro);
-        }
-    }
-
-    private void sincronizarTokenSeConfigurado(final TokenDispositivo token) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarTokenDispositivo(token);
-        }
-    }
-
-    private static final class ClienteContextoPessoaPerfilSistemaLegado implements ClienteContextoPessoaPerfilSistema {
-
-        private final ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
-
-        private ClienteContextoPessoaPerfilSistemaLegado(final ProvisionamentoIdentidadeService provisionamentoIdentidadeService) {
-            this.provisionamentoIdentidadeService = provisionamentoIdentidadeService;
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorPessoaId(final Long pessoaId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorSub(final String sub) {
-            return provisionamentoIdentidadeService.localizarPessoaPorSub(sub)
-                    .map(RegistroDispositivoService.ClienteContextoPessoaPerfilSistemaLegado::paraContexto);
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorEmail(final String email) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorIdentificadorPublicoSistema(
-                final String identificadorPublicoSistema) {
-            return Optional.empty();
-        }
-
-        private static ContextoPessoaPerfilSistema paraContexto(final Pessoa pessoa) {
-            return new ContextoPessoaPerfilSistema(
-                    pessoa.getId(),
-                    pessoa.getSub(),
-                    pessoa.getEmail(),
-                    pessoa.getNome(),
-                    null,
-                    null);
-        }
-    }
 }

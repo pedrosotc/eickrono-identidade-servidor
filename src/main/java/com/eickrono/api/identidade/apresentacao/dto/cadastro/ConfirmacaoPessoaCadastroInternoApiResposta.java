@@ -1,6 +1,6 @@
 package com.eickrono.api.identidade.apresentacao.dto.cadastro;
 
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
+import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
 
 public record ConfirmacaoPessoaCadastroInternoApiResposta(
         Long pessoaId,
@@ -8,11 +8,11 @@ public record ConfirmacaoPessoaCadastroInternoApiResposta(
         String emailPrincipal
 ) {
 
-    public static ConfirmacaoPessoaCadastroInternoApiResposta de(final Pessoa pessoa) {
+    public static ConfirmacaoPessoaCadastroInternoApiResposta de(final PessoaCanonicaConfirmada pessoa) {
         return new ConfirmacaoPessoaCadastroInternoApiResposta(
-                pessoa.getId(),
-                pessoa.getSub(),
-                pessoa.getEmail()
+                pessoa.pessoaId(),
+                pessoa.sub(),
+                pessoa.emailPrincipal()
         );
     }
 }

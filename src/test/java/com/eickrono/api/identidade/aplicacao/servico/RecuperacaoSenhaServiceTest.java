@@ -146,7 +146,7 @@ class RecuperacaoSenhaServiceTest {
                         "Thimisu",
                         "ios",
                         "Eickrono",
-                        "HML"
+                        "STG"
                 )
         );
 
@@ -156,7 +156,7 @@ class RecuperacaoSenhaServiceTest {
         assertThat(salvo.get().getProdutoExibicao()).isEqualTo("Thimisu");
         assertThat(salvo.get().getCanalExibicao()).isEqualTo("ios");
         assertThat(salvo.get().getEmpresaExibicao()).isEqualTo("Eickrono");
-        assertThat(salvo.get().getAmbienteExibicao()).isEqualTo("HML");
+        assertThat(salvo.get().getAmbienteExibicao()).isEqualTo("STG");
         assertThat(salvo.get().getClienteEcossistemaId()).isEqualTo(7L);
         assertThat(salvo.get().getExigeValidacaoTelefoneSnapshot()).isFalse();
     }
@@ -185,7 +185,7 @@ class RecuperacaoSenhaServiceTest {
                     "Thimisu",
                     "ios",
                     "Eickrono",
-                    "HML"
+                    "STG"
             );
             return contextoAtual.mesclarFaltantes(contextoPersistido);
         });
@@ -215,7 +215,7 @@ class RecuperacaoSenhaServiceTest {
         assertThat(salvo.get().getProdutoExibicao()).isEqualTo("Thimisu");
         assertThat(salvo.get().getCanalExibicao()).isEqualTo("android");
         assertThat(salvo.get().getEmpresaExibicao()).isEqualTo("Eickrono");
-        assertThat(salvo.get().getAmbienteExibicao()).isEqualTo("HML");
+        assertThat(salvo.get().getAmbienteExibicao()).isEqualTo("STG");
         assertThat(salvo.get().getClienteEcossistemaId()).isEqualTo(7L);
         assertThat(salvo.get().getExigeValidacaoTelefoneSnapshot()).isFalse();
     }

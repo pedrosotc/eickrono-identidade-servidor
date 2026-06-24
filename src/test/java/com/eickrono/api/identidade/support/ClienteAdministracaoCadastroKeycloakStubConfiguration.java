@@ -26,15 +26,19 @@ public class ClienteAdministracaoCadastroKeycloakStubConfiguration
         implements ClienteAdministracaoCadastroKeycloak, ClienteAdministracaoVinculosSociaisKeycloak {
 
     private final Map<String, AtomicBoolean> usuarios = new ConcurrentHashMap<>();
+    private final Map<String, String> subPorEmail = new ConcurrentHashMap<>();
     private final Map<String, Map<ProvedorVinculoSocial, IdentidadeFederadaKeycloak>> identidadesFederadas =
             new ConcurrentHashMap<>();
 
     @Override
     public CadastroKeycloakProvisionado criarUsuarioPendente(final String nomeCompleto,
+                                                             final String usuarioAutenticacao,
                                                              final String emailPrincipal,
                                                              final String senhaPura) {
-        String sub = "keycloak-" + emailPrincipal.toLowerCase();
+        String sub = "keycloak-" + usuarioAutenticacao.toLowerCase();
+        String emailNormalizado = emailPrincipal.toLowerCase();
         usuarios.putIfAbsent(sub, new AtomicBoolean(false));
+        subPorEmail.put(emailNormalizado, sub);
         return new CadastroKeycloakProvisionado(sub, emailPrincipal, nomeCompleto);
     }
 
@@ -51,22 +55,29 @@ public class ClienteAdministracaoCadastroKeycloakStubConfiguration
 
     @Override
     public void removerUsuarioPendente(final String subjectRemoto) {
-        usuarios.remove(Objects.requireNonNull(subjectRemoto, "subjectRemoto é obrigatório"));
+        String sub = Objects.requireNonNull(subjectRemoto, "subjectRemoto é obrigatório");
+        usuarios.remove(sub);
+        subPorEmail.entrySet().removeIf(entry -> entry.getValue().equals(sub));
     }
 
     @Override
     public Optional<UsuarioCadastroKeycloakExistente> buscarUsuarioPorEmail(final String emailPrincipal) {
         String emailNormalizado = Objects.requireNonNull(emailPrincipal, "emailPrincipal é obrigatório").trim().toLowerCase();
-        return usuarios.entrySet().stream()
-                .filter(entry -> entry.getKey().equals("keycloak-" + emailNormalizado))
-                .findFirst()
-                .map(entry -> new UsuarioCadastroKeycloakExistente(
-                        entry.getKey(),
-                        emailNormalizado,
-                        entry.getValue().get(),
-                        entry.getValue().get(),
-                        1L
-                ));
+        String sub = subPorEmail.get(emailNormalizado);
+        if (sub == null) {
+            return Optional.empty();
+        }
+        AtomicBoolean status = usuarios.get(sub);
+        if (status == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new UsuarioCadastroKeycloakExistente(
+                sub,
+                emailNormalizado,
+                status.get(),
+                status.get(),
+                1L
+        ));
     }
 
     @Override

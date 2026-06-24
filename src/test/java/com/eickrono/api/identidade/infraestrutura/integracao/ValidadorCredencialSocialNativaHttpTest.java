@@ -40,7 +40,7 @@ class ValidadorCredencialSocialNativaHttpTest {
                 .setBody("""
                         {
                           "sub": "google-user-123",
-                          "aud": "app-flutter-hml",
+                          "aud": "app-flutter-stg",
                           "email": "Pessoa.Google@Eickrono.com",
                           "name": "Pessoa Google",
                           "picture": "https://img/google.png"
@@ -48,7 +48,7 @@ class ValidadorCredencialSocialNativaHttpTest {
                         """)
                 .addHeader("Content-Type", "application/json"));
 
-        ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-hml"));
+        ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-stg"));
 
         CredencialSocialNativaValidada credencial = validador.validar("google", "google-access-token");
 
@@ -74,7 +74,7 @@ class ValidadorCredencialSocialNativaHttpTest {
                         """)
                 .addHeader("Content-Type", "application/json"));
 
-        ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-hml"));
+        ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-stg"));
 
         assertThatThrownBy(() -> validador.validar("google", "google-access-token"))
                 .isInstanceOf(ResponseStatusException.class)

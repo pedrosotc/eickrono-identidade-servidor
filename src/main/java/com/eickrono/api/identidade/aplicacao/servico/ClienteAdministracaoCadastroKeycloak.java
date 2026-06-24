@@ -8,7 +8,12 @@ import java.util.Optional;
 
 public interface ClienteAdministracaoCadastroKeycloak {
 
-    CadastroKeycloakProvisionado criarUsuarioPendente(String nomeCompleto, String emailPrincipal, String senhaPura);
+    CadastroKeycloakProvisionado criarUsuarioPendente(
+            String nomeCompleto,
+            String usuarioAutenticacao,
+            String emailPrincipal,
+            String senhaPura
+    );
 
     void confirmarEmailEAtivarUsuario(String subjectRemoto, String nomeCompleto, LocalDate dataNascimento);
 

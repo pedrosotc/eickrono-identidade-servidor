@@ -1,34 +1,34 @@
 spring:
   config:
     activate:
-      on-profile: hml
+      on-profile: stg
   datasource:
-    url: jdbc:postgresql://banco-postgres:5432/eickrono_identidade_hml
-    username: eickrono_hml
-    password: senhaSuperSeguraHml
+    url: jdbc:postgresql://banco-postgres:5432/eickrono_identidade_stg
+    username: eickrono_stg
+    password: senhaSuperSeguraStg
   jpa:
     properties:
       hibernate:
-        default_schema: identidade_hml
+        default_schema: identidade_stg
   flyway:
-    schemas: identidade_hml
+    schemas: identidade_stg
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: https://oidc-hml.eickrono.store/realms/eickrono
-          jwk-set-uri: https://oidc-hml.eickrono.store/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: https://oidc-stg.eickrono.store/realms/eickrono
+          jwk-set-uri: https://oidc-stg.eickrono.store/realms/eickrono/protocol/openid-connect/certs
 
 seguranca:
   mtls:
     habilitado: true
-    keystore-arquivo: classpath:certificados/hml-servidor.p12
-    keystore-senha: senhaCertificadoHml
-    truststore-arquivo: classpath:certificados/hml-truststore.p12
-    truststore-senha: senhaTruststoreHml
+    keystore-arquivo: classpath:certificados/stg-servidor.p12
+    keystore-senha: senhaCertificadoStg
+    truststore-arquivo: classpath:certificados/stg-truststore.p12
+    truststore-senha: senhaTruststoreStg
   cors:
     origens-permitidas:
-      - https://hml-app.eickrono.com.br
+      - https://stg-app.eickrono.com.br
 
 documentacao:
   swagger:
@@ -50,15 +50,15 @@ logging:
 
 integracao:
   perfil:
-    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:https://id-hml-interno.hml.eickrono.internal:8443}
+    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://auth-stg-interno.stg.eickrono.internal:8080}
 
 identidade:
   avatar:
     storage:
       tipo: ${IDENTIDADE_AVATAR_STORAGE_TIPO:s3}
-      bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:eickrono-avatares-hml}
+      bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:eickrono-avatares-stg}
       region: ${IDENTIDADE_AVATAR_STORAGE_REGION:sa-east-1}
-      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:https://id-hml.eickrono.store/identidade/avatares/publicos}
+      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:https://id-stg.eickrono.store/identidade/avatares/publicos}
       max-bytes: ${IDENTIDADE_AVATAR_STORAGE_MAX_BYTES:5242880}
     remocao:
       pendencia-retencao-dias: ${IDENTIDADE_AVATAR_REMOCAO_PENDENCIA_RETENCAO_DIAS:30}
@@ -86,11 +86,11 @@ identidade:
       keycloak:
         url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:18080}
         realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-hml}
+        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-stg}
         client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
         token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:autenticacao-servidor}
         token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
-        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-hml}
+        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-stg}
         token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
   dispositivo:
     token:

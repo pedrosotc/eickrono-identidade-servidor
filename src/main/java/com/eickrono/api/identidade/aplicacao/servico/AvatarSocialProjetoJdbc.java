@@ -59,6 +59,27 @@ public class AvatarSocialProjetoJdbc {
     }
 
     @Transactional
+    public void sincronizarFormasAcessoSociais(final String subRemoto,
+                                               final String emailPrincipal,
+                                               final OffsetDateTime criadoEm,
+                                               final OffsetDateTime atualizadoEm,
+                                               final List<IdentidadeFederadaKeycloak> identidadesFederadas) {
+        if (subRemoto == null || subRemoto.isBlank()) {
+            return;
+        }
+        OffsetDateTime criado = Objects.requireNonNull(criadoEm, "criadoEm é obrigatório");
+        OffsetDateTime atualizado = Objects.requireNonNull(atualizadoEm, "atualizadoEm é obrigatório");
+        UUID usuarioId = assegurarUsuarioAtivo(subRemoto, emailPrincipal, criado, atualizado);
+        sincronizarFormasSociais(
+                usuarioId,
+                null,
+                null,
+                criado,
+                atualizado,
+                identidadesFederadas);
+    }
+
+    @Transactional
     public void sincronizar(final String subRemoto,
                             final String emailPrincipal,
                             final Long clienteEcossistemaId,
@@ -71,13 +92,28 @@ public class AvatarSocialProjetoJdbc {
         }
         OffsetDateTime criado = Objects.requireNonNull(criadoEm, "criadoEm é obrigatório");
         OffsetDateTime atualizado = Objects.requireNonNull(atualizadoEm, "atualizadoEm é obrigatório");
-        UUID usuarioId = assegurarUsuarioAtivo(subRemoto, emailPrincipal, clienteEcossistemaId, criado, atualizado);
+        UUID usuarioId = assegurarUsuarioAtivo(subRemoto, emailPrincipal, criado, atualizado);
         UUID usuarioClienteId = assegurarOuLocalizarVinculoProjeto(
                 usuarioId,
                 subRemoto,
                 clienteEcossistemaId,
                 atualizado,
                 identificadorPublicoCliente);
+        sincronizarFormasSociais(
+                usuarioId,
+                usuarioClienteId,
+                clienteEcossistemaId,
+                criado,
+                atualizado,
+                identidadesFederadas);
+    }
+
+    private void sincronizarFormasSociais(final UUID usuarioId,
+                                          final UUID usuarioClienteId,
+                                          final Long clienteEcossistemaId,
+                                          final OffsetDateTime vinculadoEm,
+                                          final OffsetDateTime atualizadoEm,
+                                          final List<IdentidadeFederadaKeycloak> identidadesFederadas) {
         Set<String> provedoresAtivos = new HashSet<>();
         for (IdentidadeFederadaKeycloak identidade : Objects.requireNonNull(
                 identidadesFederadas, "identidadesFederadas são obrigatórias")) {
@@ -92,14 +128,14 @@ public class AvatarSocialProjetoJdbc {
                     .addValue("provedor", provedor)
                     .addValue("identificadorExterno", identificador)
                     .addValue("principal", false)
-                    .addValue("verificadoEm", atualizado)
-                    .addValue("vinculadoEm", criado)
+                    .addValue("verificadoEm", atualizadoEm)
+                    .addValue("vinculadoEm", vinculadoEm)
                     .addValue("desvinculadoEm", null)
                     .addValue("nomeExibicaoExterno", normalizarOpcional(identidade.nomeExibicaoExterno()))
                     .addValue("urlAvatarExterno", normalizarOpcional(identidade.urlAvatarExterno()))
                     .addValue(
                             "avatarExternoAtualizadoEm",
-                            normalizarOpcional(identidade.urlAvatarExterno()) == null ? null : atualizado
+                            normalizarOpcional(identidade.urlAvatarExterno()) == null ? null : atualizadoEm
                     );
             jdbcTemplate.update("""
                     INSERT INTO autenticacao.usuarios_formas_acesso (
@@ -158,14 +194,14 @@ public class AvatarSocialProjetoJdbc {
                         provedor,
                         identidade.nomeExibicaoExterno(),
                         identidade.urlAvatarExterno(),
-                        atualizado);
+                        atualizadoEm);
             }
         }
 
         MapSqlParameterSource paramsRemocao = new MapSqlParameterSource()
                 .addValue("usuarioId", usuarioId)
                 .addValue("tipo", TIPO_FORMA_ACESSO_SOCIAL)
-                .addValue("desvinculadoEm", atualizado)
+                .addValue("desvinculadoEm", atualizadoEm)
                 .addValue("provedoresAtivos", provedoresAtivos);
         if (provedoresAtivos.isEmpty()) {
             jdbcTemplate.update("""
@@ -185,8 +221,8 @@ public class AvatarSocialProjetoJdbc {
                       AND provedor NOT IN (:provedoresAtivos)
                     """, paramsRemocao);
         }
-        if (usuarioClienteId != null) {
-            limparAvatarSocialInvalido(usuarioId, clienteEcossistemaId, atualizado);
+        if (usuarioClienteId != null && clienteEcossistemaId != null) {
+            limparAvatarSocialInvalido(usuarioId, clienteEcossistemaId, atualizadoEm);
         }
     }
 
@@ -338,7 +374,6 @@ public class AvatarSocialProjetoJdbc {
 
     private UUID assegurarUsuarioAtivo(final String subRemoto,
                                        final String emailPrincipal,
-                                       final Long clienteEcossistemaId,
                                        final OffsetDateTime criadoEm,
                                        final OffsetDateTime atualizadoEm) {
         UUID usuarioId = gerarUsuarioId(subRemoto);
@@ -689,27 +724,6 @@ public class AvatarSocialProjetoJdbc {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "O usuario autenticado ainda nao possui registro multiapp ativo."
-                ));
-    }
-
-    private UUID localizarUsuarioClienteIdObrigatorio(final UUID usuarioId,
-                                                      final Long clienteEcossistemaId) {
-        return jdbcTemplate.query("""
-                SELECT id
-                FROM autenticacao.usuarios_clientes_ecossistema
-                WHERE usuario_id = :usuarioId
-                  AND cliente_ecossistema_id = :clienteEcossistemaId
-                  AND revogado_em IS NULL
-                """,
-                new MapSqlParameterSource()
-                        .addValue("usuarioId", usuarioId)
-                        .addValue("clienteEcossistemaId", clienteEcossistemaId),
-                (rs, rowNum) -> UUID.fromString(rs.getString("id")))
-                .stream()
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "O usuario autenticado ainda nao possui vinculo ativo com o projeto."
                 ));
     }
 

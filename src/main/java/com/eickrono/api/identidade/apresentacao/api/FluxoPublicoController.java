@@ -51,6 +51,7 @@ import com.eickrono.api.identidade.aplicacao.servico.AvatarSocialProjetoJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico;
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ConviteOrganizacionalService;
+import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.RecuperacaoSenhaService;
 import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
@@ -75,9 +76,6 @@ import com.eickrono.api.identidade.apresentacao.dto.fluxo.SessaoApiResposta;
 import com.eickrono.api.identidade.apresentacao.dto.fluxo.StatusCadastroPublicoApiResposta;
 import com.eickrono.api.identidade.apresentacao.dto.fluxo.VinculoSocialConfirmadoApiRequest;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -104,7 +102,7 @@ public class FluxoPublicoController {
     private final RegistroDispositivoLoginSilenciosoService registroDispositivoLoginSilenciosoService;
     private final ResolvedorProjetoFluxoPublicoJdbc resolvedorProjetoFluxoPublico;
     private final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
-    private final FormaAcessoRepositorio formaAcessoRepositorio;
+    private final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
     private final ValidadorCredencialSocialNativa validadorCredencialSocialNativa;
     private final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
 
@@ -118,7 +116,7 @@ public class FluxoPublicoController {
                                   final RegistroDispositivoLoginSilenciosoService registroDispositivoLoginSilenciosoService,
                                   final ResolvedorProjetoFluxoPublicoJdbc resolvedorProjetoFluxoPublico,
                                   final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail,
-                                  final FormaAcessoRepositorio formaAcessoRepositorio,
+                                  final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso,
                                   final ValidadorCredencialSocialNativa validadorCredencialSocialNativa,
                                   final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc) {
         this.cadastroContaInternaServico = Objects.requireNonNull(
@@ -142,9 +140,9 @@ public class FluxoPublicoController {
                 localizadorPerfilSistemaProjetoPorEmail,
                 "localizadorPerfilSistemaProjetoPorEmail é obrigatório"
         );
-        this.formaAcessoRepositorio = Objects.requireNonNull(
-                formaAcessoRepositorio,
-                "formaAcessoRepositorio é obrigatório"
+        this.localizadorUsuarioFormaAcesso = Objects.requireNonNull(
+                localizadorUsuarioFormaAcesso,
+                "localizadorUsuarioFormaAcesso é obrigatório"
         );
         this.validadorCredencialSocialNativa = Objects.requireNonNull(
                 validadorCredencialSocialNativa,
@@ -604,8 +602,8 @@ public class FluxoPublicoController {
                 provedorNormalizado,
                 requisicao
         );
-        Optional<FormaAcesso> formaAcessoSocial = formaAcessoSocialVinculadaLocalmente(credencialSocial);
-        if (formaAcessoSocial.isEmpty()) {
+        Optional<String> subFormaAcessoSocial = subFormaAcessoSocialVinculadaLocalmente(credencialSocial);
+        if (subFormaAcessoSocial.isEmpty()) {
             throw resolverSocialSemContaLocal(requisicao, credencialSocial);
         }
 
@@ -634,7 +632,7 @@ public class FluxoPublicoController {
                 sessao.expiresIn()
         );
         ContextoPessoaPerfilSistema contexto = resolverContextoSessaoSocial(
-                formaAcessoSocial.orElseThrow(),
+                subFormaAcessoSocial.orElseThrow(),
                 credencialSocial
         ).orElseThrow(() -> {
             LOGGER.warn(
@@ -719,23 +717,21 @@ public class FluxoPublicoController {
         );
     }
 
-    private Optional<FormaAcesso> formaAcessoSocialVinculadaLocalmente(
+    private Optional<String> subFormaAcessoSocialVinculadaLocalmente(
             final CredencialSocialNativaValidada credencialSocial) {
-        return formaAcessoRepositorio.findByTipoAndProvedorAndIdentificador(
-                TipoFormaAcesso.SOCIAL,
+        return localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(
                 credencialSocial.provedor().getAliasFormaAcesso(),
                 credencialSocial.identificadorExterno()
         );
     }
 
     private Optional<ContextoPessoaPerfilSistema> resolverContextoSessaoSocial(
-            final FormaAcesso formaAcesso,
+            final String subRemoto,
             final CredencialSocialNativaValidada credencialSocial) {
-        Optional<ContextoPessoaPerfilSistema> contextoPorPessoa = Optional.ofNullable(formaAcesso.getPessoa())
-                .map(pessoa -> pessoa.getId())
-                .flatMap(clienteContextoPessoaPerfilSistema::buscarPorPessoaId);
-        if (contextoPorPessoa.isPresent()) {
-            return contextoPorPessoa;
+        Optional<ContextoPessoaPerfilSistema> contextoPorSub =
+                clienteContextoPessoaPerfilSistema.buscarPorSub(subRemoto);
+        if (contextoPorSub.isPresent()) {
+            return contextoPorSub;
         }
         return Optional.ofNullable(normalizarEmail(credencialSocial.email()))
                 .flatMap(clienteContextoPessoaPerfilSistema::buscarPorEmail);

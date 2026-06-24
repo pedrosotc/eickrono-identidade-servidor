@@ -11,26 +11,20 @@ import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidad
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
+import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.ProvisionamentoPerfilSistemaRealizado;
 import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
-import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
-import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
 import com.eickrono.api.identidade.dominio.modelo.SexoPessoaCadastro;
 import com.eickrono.api.identidade.dominio.modelo.StatusConviteOrganizacional;
-import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
 import com.eickrono.api.identidade.dominio.repositorio.CadastroContaRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.ConviteOrganizacionalRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RecuperacaoSenhaRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import jakarta.transaction.Transactional;
@@ -83,22 +77,19 @@ public class CadastroContaInternaServico {
     private final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc;
     private final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc;
     private final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro;
     private final boolean tolerarFalhaDisponibilidadeCentralUsuario;
-    private ProvisionamentoIdentidadeService provisionamentoIdentidadeServiceCompat;
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
     public CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
                                        final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
                                        final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                       final PessoaRepositorio pessoaRepositorio,
-                                       final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio,
-                                       final FormaAcessoRepositorio formaAcessoRepositorio,
                                        final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
                                        final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
                                        final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
                                        final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
+                                       final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
                                        final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
                                        final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
                                        final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
@@ -117,14 +108,11 @@ public class CadastroContaInternaServico {
                 cadastroContaRepositorio,
                 clienteContextoPessoaPerfilSistema,
                 clienteAdministracaoCadastroKeycloak,
-                pessoaRepositorio,
-                perfilIdentidadeRepositorio,
-                formaAcessoRepositorio,
                 conviteOrganizacionalRepositorio,
                 vinculoOrganizacionalRepositorio,
                 provisionadorPerfilSistemaServico,
                 consultadorDisponibilidadeUsuarioSistemaServico,
-                provisionamentoIdentidadeService,
+                confirmadorPessoaCanonicaCadastro,
                 canalEnvioCodigoCadastroEmail,
                 canalEnvioCodigoCadastroTelefone,
                 canalNotificacaoTentativaCadastroEmail,
@@ -145,14 +133,11 @@ public class CadastroContaInternaServico {
     public CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
                                        final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
                                        final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                       final PessoaRepositorio pessoaRepositorio,
-                                       final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio,
-                                       final FormaAcessoRepositorio formaAcessoRepositorio,
                                        final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
                                        final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
                                        final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
                                        final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
+                                       final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
                                        final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
                                        final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
                                        final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
@@ -166,14 +151,11 @@ public class CadastroContaInternaServico {
                 cadastroContaRepositorio,
                 clienteContextoPessoaPerfilSistema,
                 clienteAdministracaoCadastroKeycloak,
-                pessoaRepositorio,
-                perfilIdentidadeRepositorio,
-                formaAcessoRepositorio,
                 conviteOrganizacionalRepositorio,
                 vinculoOrganizacionalRepositorio,
                 provisionadorPerfilSistemaServico,
                 consultadorDisponibilidadeUsuarioSistemaServico,
-                provisionamentoIdentidadeService,
+                confirmadorPessoaCanonicaCadastro,
                 canalEnvioCodigoCadastroEmail,
                 canalEnvioCodigoCadastroTelefone,
                 canalNotificacaoTentativaCadastroEmail,
@@ -191,160 +173,28 @@ public class CadastroContaInternaServico {
         );
     }
 
-    public CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
-                                       final RecuperacaoSenhaRepositorio recuperacaoSenhaRepositorio,
-                                       final FormaAcessoRepositorio formaAcessoRepositorio,
-                                       final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                       final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
-                                       final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
-                                       final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
-                                       final DispositivoProperties dispositivoProperties,
-                                       final Clock clock) {
-        this(
-                cadastroContaRepositorio,
-                new ClienteContextoPessoaPerfilSistemaLegado(
-                        Objects.requireNonNull(formaAcessoRepositorio, "formaAcessoRepositorio é obrigatório"),
-                        Objects.requireNonNull(provisionamentoIdentidadeService, "provisionamentoIdentidadeService é obrigatório")),
-                clienteAdministracaoCadastroKeycloak,
-                null,
-                null,
-                formaAcessoRepositorio,
-                null,
-                null,
-                null,
-                null,
-                provisionamentoIdentidadeService,
-                canalEnvioCodigoCadastroEmail,
-                canalEnvioCodigoCadastroTelefone,
-                email -> {
-                },
-                dispositivoProperties,
-                clock,
-                null,
-                null,
-                new ResolvedorContextoFluxoPublico(cadastroContaRepositorio, recuperacaoSenhaRepositorio),
-                aplicacaoId -> new ProjetoFluxoPublicoResolvido(0L, aplicacaoId, aplicacaoId, null, null, null, true),
-                null,
-                null,
-                null,
-                false,
-                false
-        );
-    }
-
-    public CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
-                                       final RecuperacaoSenhaRepositorio recuperacaoSenhaRepositorio,
-                                       final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
-                                       final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                       final PessoaRepositorio pessoaRepositorio,
-                                       final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio,
-                                       final FormaAcessoRepositorio formaAcessoRepositorio,
-                                       final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
-                                       final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
-                                       final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
-                                       final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
-                                       final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
-                                       final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
-                                       final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                       final DispositivoProperties dispositivoProperties,
-                                       final Clock clock) {
-        this(
-                cadastroContaRepositorio,
-                recuperacaoSenhaRepositorio,
-                clienteContextoPessoaPerfilSistema,
-                clienteAdministracaoCadastroKeycloak,
-                pessoaRepositorio,
-                perfilIdentidadeRepositorio,
-                formaAcessoRepositorio,
-                conviteOrganizacionalRepositorio,
-                vinculoOrganizacionalRepositorio,
-                provisionadorPerfilSistemaServico,
-                consultadorDisponibilidadeUsuarioSistemaServico,
-                provisionamentoIdentidadeService,
-                canalEnvioCodigoCadastroEmail,
-                canalEnvioCodigoCadastroTelefone,
-                canalNotificacaoTentativaCadastroEmail,
-                dispositivoProperties,
-                clock,
-                null,
-                null
-        );
-    }
-
-    public CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
-                                       final RecuperacaoSenhaRepositorio recuperacaoSenhaRepositorio,
-                                       final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
-                                       final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                       final PessoaRepositorio pessoaRepositorio,
-                                       final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio,
-                                       final FormaAcessoRepositorio formaAcessoRepositorio,
-                                       final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
-                                       final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
-                                       final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
-                                       final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
-                                       final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
-                                       final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
-                                       final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                       final DispositivoProperties dispositivoProperties,
-                                       final Clock clock,
-                                       final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
-                                       final AuditoriaService auditoriaService) {
-        this(
-                cadastroContaRepositorio,
-                clienteContextoPessoaPerfilSistema,
-                clienteAdministracaoCadastroKeycloak,
-                pessoaRepositorio,
-                perfilIdentidadeRepositorio,
-                formaAcessoRepositorio,
-                conviteOrganizacionalRepositorio,
-                vinculoOrganizacionalRepositorio,
-                provisionadorPerfilSistemaServico,
-                consultadorDisponibilidadeUsuarioSistemaServico,
-                provisionamentoIdentidadeService,
-                canalEnvioCodigoCadastroEmail,
-                canalEnvioCodigoCadastroTelefone,
-                canalNotificacaoTentativaCadastroEmail,
-                dispositivoProperties,
-                clock,
-                sincronizacaoModeloMultiappService,
-                auditoriaService,
-                new ResolvedorContextoFluxoPublico(cadastroContaRepositorio, recuperacaoSenhaRepositorio),
-                aplicacaoId -> new ProjetoFluxoPublicoResolvido(0L, aplicacaoId, aplicacaoId, null, null, null, true),
-                null,
-                null,
-                null,
-                false,
-                true
-        );
-    }
-
-    private CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
-                                        final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
-                                        final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                        final PessoaRepositorio pessoaRepositorio,
-                                        final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio,
-                                        final FormaAcessoRepositorio formaAcessoRepositorio,
-                                        final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
-                                        final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
-                                        final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
-                                        final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                        final ProvisionamentoIdentidadeService provisionamentoIdentidadeServiceCompat,
-                                        final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
-                                        final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
-                                        final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                        final DispositivoProperties dispositivoProperties,
-                                        final Clock clock,
-                                        final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
-                                        final AuditoriaService auditoriaService,
-                                        final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
-                                        final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
-                                        final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc,
-                                        final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc,
-                                        final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc,
-                                        final boolean tolerarFalhaDisponibilidadeCentralUsuario,
-                                        final boolean exigirProvisionadorPerfil) {
+    CadastroContaInternaServico(final CadastroContaRepositorio cadastroContaRepositorio,
+                                final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
+                                final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
+                                final ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio,
+                                final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
+                                final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
+                                final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
+                                final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
+                                final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
+                                final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
+                                final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
+                                final DispositivoProperties dispositivoProperties,
+                                final Clock clock,
+                                final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
+                                final AuditoriaService auditoriaService,
+                                final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
+                                final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
+                                final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc,
+                                final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc,
+                                final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc,
+                                final boolean tolerarFalhaDisponibilidadeCentralUsuario,
+                                final boolean exigirProvisionadorPerfil) {
         this.cadastroContaRepositorio = Objects.requireNonNull(cadastroContaRepositorio, "cadastroContaRepositorio é obrigatório");
         this.clienteContextoPessoaPerfilSistema = Objects.requireNonNull(
                 clienteContextoPessoaPerfilSistema, "clienteContextoPessoaPerfilSistema é obrigatório");
@@ -380,8 +230,11 @@ public class CadastroContaInternaServico {
         this.cadastroVinculoSocialConfirmadoJdbc = cadastroVinculoSocialConfirmadoJdbc;
         this.cadastroAvatarConfirmadoJdbc = cadastroAvatarConfirmadoJdbc;
         this.avatarSocialProjetoJdbc = avatarSocialProjetoJdbc;
+        this.confirmadorPessoaCanonicaCadastro = Objects.requireNonNull(
+                confirmadorPessoaCanonicaCadastro,
+                "confirmadorPessoaCanonicaCadastro é obrigatório"
+        );
         this.tolerarFalhaDisponibilidadeCentralUsuario = tolerarFalhaDisponibilidadeCentralUsuario;
-        this.provisionamentoIdentidadeServiceCompat = provisionamentoIdentidadeServiceCompat;
     }
 
     public CadastroInternoRealizado cadastrar(final String nomeCompleto,
@@ -1109,9 +962,8 @@ public class CadastroContaInternaServico {
     }
 
     private void sincronizarVinculosSociaisConfirmadosDoCadastro(final CadastroConta cadastroConta,
-                                                                 final Pessoa pessoa,
                                                                  final OffsetDateTime agora) {
-        if (cadastroVinculoSocialConfirmadoJdbc == null || cadastroConta == null || pessoa == null) {
+        if (cadastroVinculoSocialConfirmadoJdbc == null || cadastroConta == null) {
             return;
         }
         List<VinculoSocialConfirmadoCadastro> vinculos =
@@ -1123,17 +975,6 @@ public class CadastroContaInternaServico {
                 .map(this::converterVinculoSocialConfirmado)
                 .toList();
         for (IdentidadeFederadaKeycloak identidade : identidades) {
-            FormaAcesso formaAcesso = provisionamentoIdentidadeServiceCompat.registrarFormaAcessoSocial(
-                    pessoa,
-                    identidade.provedor().getAliasFormaAcesso(),
-                    identidade.identificadorCanonico(),
-                    agora
-            );
-            formaAcesso.atualizarDadosExternos(
-                    identidade.nomeExibicaoExterno(),
-                    identidade.urlAvatarExterno(),
-                    agora
-            );
             clienteAdministracaoCadastroKeycloak.vincularIdentidadeFederada(
                     cadastroConta.getSubjectRemoto(),
                     identidade
@@ -1271,8 +1112,10 @@ public class CadastroContaInternaServico {
 
         CadastroKeycloakProvisionado cadastroKeycloak;
         try {
+            String usuarioAutenticacao = fluxoCadastroPublico ? usuarioNormalizado : emailNormalizado;
             cadastroKeycloak = clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                     nomeNormalizado,
+                    usuarioAutenticacao,
                     emailNormalizado,
                     senhaNormalizada
             );
@@ -1338,15 +1181,6 @@ public class CadastroContaInternaServico {
                 agora
         );
         cadastroConta = cadastroContaRepositorio.save(cadastroConta);
-
-        if (provisionamentoIdentidadeServiceCompat != null) {
-            provisionamentoIdentidadeServiceCompat.provisionarCadastroPendente(
-                    cadastroKeycloak.subjectRemoto(),
-                    emailNormalizado,
-                    nomeNormalizado,
-                    agora
-            );
-        }
 
         sincronizarCadastroSeConfigurado(cadastroConta);
         try {
@@ -1468,14 +1302,12 @@ public class CadastroContaInternaServico {
     private ConfirmacaoEmailCadastroPublicoRealizada finalizarCadastroPublico(final CadastroConta cadastroConta,
                                                                               final OffsetDateTime agora) {
         String statusPerfilSistema = "EMAIL_CONFIRMADO";
-        Pessoa pessoaPublicaConfirmada = null;
         if (ehFluxoCadastroPublico(cadastroConta)) {
-            Pessoa pessoa = confirmarPessoaCanonicaPublica(cadastroConta, agora);
-            pessoaPublicaConfirmada = pessoa;
+            PessoaCanonicaConfirmada pessoa = confirmarPessoaCanonicaPublica(cadastroConta, agora);
             ProvisionamentoPerfilSistemaRealizado provisionamento =
-                    provisionarPerfilSistemaPublico(cadastroConta, pessoa.getId());
+                    provisionarPerfilSistemaPublico(cadastroConta, pessoa.pessoaId());
             cadastroConta.definirProvisionamentoPerfil(
-                    pessoa.getId(),
+                    pessoa.pessoaId(),
                     provisionamento.perfilSistemaId(),
                     agora
             );
@@ -1492,14 +1324,6 @@ public class CadastroContaInternaServico {
                             );
                         }
                     });
-            if (provisionamentoIdentidadeServiceCompat != null) {
-                provisionamentoIdentidadeServiceCompat.confirmarEmailCadastro(
-                        cadastroConta.getSubjectRemoto(),
-                        cadastroConta.getEmailPrincipal(),
-                        cadastroConta.getNomeCompleto(),
-                        agora
-                );
-            }
             statusPerfilSistema = clienteContextoPessoaPerfilSistema.buscarPorSub(cadastroConta.getSubjectRemoto())
                     .map(ContextoPessoaPerfilSistema::statusPerfilSistema)
                     .filter(valor -> valor != null && !valor.isBlank())
@@ -1514,25 +1338,21 @@ public class CadastroContaInternaServico {
         );
         cadastroConta.marcarContatosConfirmados(agora);
         sincronizarCadastroSeConfigurado(cadastroConta);
-        sincronizarVinculosSociaisConfirmadosDoCadastro(cadastroConta, pessoaPublicaConfirmada, agora);
+        sincronizarVinculosSociaisConfirmadosDoCadastro(cadastroConta, agora);
         sincronizarAvataresConfirmadosDoCadastro(cadastroConta, agora);
 
         return montarRespostaConfirmacao(cadastroConta, statusPerfilSistema);
     }
 
-    private Pessoa confirmarPessoaCanonicaPublica(final CadastroConta cadastroConta,
-                                                  final OffsetDateTime agora) {
-        ProvisionamentoIdentidadeService provisionamentoIdentidadeService = Objects.requireNonNull(
-                provisionamentoIdentidadeServiceCompat,
-                "provisionamentoIdentidadeServiceCompat é obrigatório para o fluxo público"
-        );
-        Pessoa pessoa = provisionamentoIdentidadeService.confirmarEmailCadastro(
+    private PessoaCanonicaConfirmada confirmarPessoaCanonicaPublica(final CadastroConta cadastroConta,
+                                                                    final OffsetDateTime agora) {
+        PessoaCanonicaConfirmada pessoa = confirmadorPessoaCanonicaCadastro.confirmarEmailCadastro(
                 cadastroConta.getSubjectRemoto(),
                 cadastroConta.getEmailPrincipal(),
                 cadastroConta.getNomeCompleto(),
                 agora
         );
-        cadastroConta.definirPessoaIdPerfil(pessoa.getId(), agora);
+        cadastroConta.definirPessoaIdPerfil(pessoa.pessoaId(), agora);
         return pessoa;
     }
 
@@ -1857,52 +1677,4 @@ public class CadastroContaInternaServico {
         return normalizado == null ? null : normalizado.toLowerCase(Locale.ROOT);
     }
 
-    private static final class ClienteContextoPessoaPerfilSistemaLegado implements ClienteContextoPessoaPerfilSistema {
-
-        private final FormaAcessoRepositorio formaAcessoRepositorio;
-        private final ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
-
-        private ClienteContextoPessoaPerfilSistemaLegado(final FormaAcessoRepositorio formaAcessoRepositorio,
-                                                  final ProvisionamentoIdentidadeService provisionamentoIdentidadeService) {
-            this.formaAcessoRepositorio = formaAcessoRepositorio;
-            this.provisionamentoIdentidadeService = provisionamentoIdentidadeService;
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorPessoaId(final Long pessoaId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorSub(final String sub) {
-            return provisionamentoIdentidadeService.localizarPessoaPorSub(sub)
-                    .map(pessoa -> new ContextoPessoaPerfilSistema(
-                            pessoa.getId(),
-                            pessoa.getSub(),
-                            pessoa.getEmail(),
-                            pessoa.getNome(),
-                            null,
-                            null));
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorEmail(final String email) {
-            return formaAcessoRepositorio.findByTipoAndProvedorAndIdentificador(
-                            TipoFormaAcesso.EMAIL_SENHA, "EMAIL", email)
-                    .map(formaAcesso -> formaAcesso.getPessoa())
-                    .map(pessoa -> new ContextoPessoaPerfilSistema(
-                            pessoa.getId(),
-                            pessoa.getSub(),
-                            pessoa.getEmail(),
-                            pessoa.getNome(),
-                            null,
-                            null));
-        }
-
-        @Override
-        public Optional<ContextoPessoaPerfilSistema> buscarPorIdentificadorPublicoSistema(
-                final String identificadorPublicoSistema) {
-            return Optional.empty();
-        }
-    }
 }
