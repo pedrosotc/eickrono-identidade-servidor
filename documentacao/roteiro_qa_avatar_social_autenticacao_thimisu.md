@@ -291,7 +291,11 @@ Esperado:
 
 - app envia um avatar de origem `THIMISU`;
 - autenticacao-servidor envia upload para identidade;
-- identidade grava arquivo no S3 STG;
+- em STG, identidade grava arquivo no S3;
+- em DEV, identidade grava arquivo no storage local do Docker e publica a URL
+  por `http://localhost:8084/identidade/avatares/publicos`;
+- em HML, identidade grava arquivo no storage local do Docker e publica a URL
+  por `http://localhost:19084/identidade/avatares/publicos`;
 - sessao retorna avatar preferido com URL e versao/hash/data;
 - app mostra foto local.
 
@@ -303,7 +307,7 @@ Logs obrigatorios:
 - `qa_avatar_upload_identidade_inicio`;
 - `qa_avatar_upload_interno_recebido`;
 - `qa_avatar_upload_validado`;
-- `qa_avatar_storage_s3_fim`;
+- `qa_avatar_storage_s3_fim` em STG ou `qa_avatar_storage_local_fim` em DEV/HML;
 - `qa_avatar_upload_identidade_fim`;
 - `qa_sessao_publica_avatar_resolvido` com avatar presente.
 
@@ -964,7 +968,7 @@ O QA pode aprovar a rodada quando:
 | --- | --- |
 | Conta recente nao aparece | `qa_conta_local_cache_salvo` com `usuario_presente` ou `usuarioPresente` |
 | Avatar nao aparece | `qa_sessao_publica_avatar_resolvido` e dados de avatar presente/ausente |
-| Upload local falha | `qa_avatar_upload_identidade_inicio`, `qa_avatar_upload_interno_recebido`, `qa_avatar_storage_s3_fim` |
+| Upload local falha | `qa_avatar_upload_identidade_inicio`, `qa_avatar_upload_interno_recebido`, `qa_avatar_storage_s3_fim` em STG ou `qa_avatar_storage_local_fim` em DEV/HML |
 | Login social abre cadastro indevidamente | Ausencia de `qa_login_social_vinculo_definitivo_encontrado` |
 | Entrar-e-vincular pede social de novo | Ver `qa_login_social_vinculo_confirmado_app` e contexto local |
 | Biometria aparece para conta errada | Ver cache por conta e estado `biometria_estado` |

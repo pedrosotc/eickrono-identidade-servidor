@@ -18,8 +18,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://localhost:8080/realms/eickrono
-          jwk-set-uri: http://localhost:8080/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: http://127.0.0.1:8080/realms/eickrono
+          jwk-set-uri: http://127.0.0.1:8080/realms/eickrono/protocol/openid-connect/certs
 
 seguranca:
   cors:
@@ -40,9 +40,26 @@ documentacao:
 
 logging:
   level:
-    com.eickrono.api.identidade: DEBUG
+    com.eickrono.api.identidade: INFO
+
+integracao:
+  perfil:
+    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://localhost:8081}
 
 identidade:
+  avatar:
+    storage:
+      tipo: ${IDENTIDADE_AVATAR_STORAGE_TIPO:local}
+      bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:avatares-dev}
+      diretorio: ${IDENTIDADE_AVATAR_STORAGE_DIRETORIO:/var/lib/eickrono/avatares}
+      region: ${IDENTIDADE_AVATAR_STORAGE_REGION:local}
+      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:http://localhost:8084/identidade/avatares/publicos}
+      max-bytes: ${IDENTIDADE_AVATAR_STORAGE_MAX_BYTES:5242880}
+    remocao:
+      pendencia-retencao-dias: ${IDENTIDADE_AVATAR_REMOCAO_PENDENCIA_RETENCAO_DIAS:30}
+      worker-habilitado: ${IDENTIDADE_AVATAR_REMOCAO_WORKER_HABILITADO:false}
+      lote-maximo: ${IDENTIDADE_AVATAR_REMOCAO_LOTE_MAXIMO:20}
+      tentativas-maximas: ${IDENTIDADE_AVATAR_REMOCAO_TENTATIVAS_MAXIMAS:5}
   seguranca:
     app:
       modo-observacao: true
@@ -56,11 +73,20 @@ identidade:
   cadastro:
     interna:
       keycloak:
+        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:8080}
+        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
         client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:admin-cli}
   sessao:
     interna:
       keycloak:
+        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:8080}
+        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
         client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-local}
+        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
+        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:eickrono-autenticacao-interno}
+        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
+        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-local}
+        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
   dispositivo:
     token:
       segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET:dev-device-token-secret}

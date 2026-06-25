@@ -1,0 +1,99 @@
+spring:
+  config:
+    activate:
+      on-profile: hml
+  datasource:
+    url: jdbc:postgresql://localhost:5432/eickrono_identidade_hml
+    username: eickrono_hml
+    password: senhaSuperSeguraHml
+  jpa:
+    properties:
+      hibernate:
+        default_schema: identidade_hml
+  flyway:
+    schemas: identidade_hml
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://127.0.0.1:19080/realms/eickrono
+          jwk-set-uri: http://127.0.0.1:19080/realms/eickrono/protocol/openid-connect/certs
+
+seguranca:
+  mtls:
+    habilitado: true
+    keystore-arquivo: classpath:certificados/hml-servidor.p12
+    keystore-senha: senhaCertificadoHml
+    truststore-arquivo: classpath:certificados/hml-truststore.p12
+    truststore-senha: senhaTruststoreHml
+  cors:
+    origens-permitidas:
+      - http://localhost:3000
+
+documentacao:
+  swagger:
+    usuario: swagger
+    senha: swagger-hml
+    ips-permitidos:
+      - "*"
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    com.eickrono.api.identidade: INFO
+
+integracao:
+  perfil:
+    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://localhost:19081}
+
+identidade:
+  avatar:
+    storage:
+      tipo: ${IDENTIDADE_AVATAR_STORAGE_TIPO:local}
+      bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:avatares-hml}
+      diretorio: ${IDENTIDADE_AVATAR_STORAGE_DIRETORIO:/var/lib/eickrono/avatares}
+      region: ${IDENTIDADE_AVATAR_STORAGE_REGION:local}
+      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:http://localhost:19084/identidade/avatares/publicos}
+      max-bytes: ${IDENTIDADE_AVATAR_STORAGE_MAX_BYTES:5242880}
+    remocao:
+      pendencia-retencao-dias: ${IDENTIDADE_AVATAR_REMOCAO_PENDENCIA_RETENCAO_DIAS:30}
+      worker-habilitado: ${IDENTIDADE_AVATAR_REMOCAO_WORKER_HABILITADO:false}
+      lote-maximo: ${IDENTIDADE_AVATAR_REMOCAO_LOTE_MAXIMO:20}
+      tentativas-maximas: ${IDENTIDADE_AVATAR_REMOCAO_TENTATIVAS_MAXIMAS:5}
+  seguranca:
+    app:
+      modo-observacao: true
+  atestacao:
+    app:
+      permitir-validacao-local-sem-provedor-oficial: ${IDENTIDADE_ATESTACAO_APP_PERMITIR_VALIDACAO_LOCAL_SEM_PROVEDOR_OFICIAL:true}
+      google:
+        habilitado: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_HABILITADO:false}
+      apple:
+        habilitado: ${IDENTIDADE_ATESTACAO_APP_APPLE_HABILITADO:false}
+  cadastro:
+    tolerar-falha-disponibilidade-central: true
+    interna:
+      keycloak:
+        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:19080}
+        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
+  sessao:
+    interna:
+      keycloak:
+        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:19080}
+        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
+        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-hml}
+        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
+        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:autenticacao-servidor}
+        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
+        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-hml}
+        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
+  dispositivo:
+    token:
+      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}
+    codigo:
+      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET}
