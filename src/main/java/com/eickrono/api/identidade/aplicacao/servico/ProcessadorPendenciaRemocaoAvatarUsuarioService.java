@@ -1,6 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarRemocaoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaRemocaoAvatar;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -35,11 +35,11 @@ public class ProcessadorPendenciaRemocaoAvatarUsuarioService {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final S3Client s3Client;
-    private final AvatarRemocaoProperties properties;
+    private final PoliticaRemocaoAvatar properties;
 
     public ProcessadorPendenciaRemocaoAvatarUsuarioService(final NamedParameterJdbcTemplate jdbcTemplate,
                                                           final S3Client s3Client,
-                                                          final AvatarRemocaoProperties properties) {
+                                                          final PoliticaRemocaoAvatar properties) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate é obrigatório");
         this.s3Client = Objects.requireNonNull(s3Client, "s3Client é obrigatório");
         this.properties = Objects.requireNonNull(properties, "properties é obrigatório");
@@ -47,7 +47,7 @@ public class ProcessadorPendenciaRemocaoAvatarUsuarioService {
 
     @Scheduled(fixedDelayString = "${identidade.avatar.remocao.worker-intervalo-ms:60000}")
     public void processarAgendado() {
-        if (!properties.isWorkerHabilitado()) {
+        if (!properties.workerHabilitado()) {
             return;
         }
         processarPendencias();
@@ -80,8 +80,8 @@ public class ProcessadorPendenciaRemocaoAvatarUsuarioService {
                 """,
                 Map.of(
                         "statuses", List.of(STATUS_PENDENTE, STATUS_FALHOU),
-                        "tentativasMaximas", Math.max(1, properties.getTentativasMaximas()),
-                        "limite", Math.max(1, properties.getLoteMaximo())
+                        "tentativasMaximas", Math.max(1, properties.tentativasMaximas()),
+                        "limite", Math.max(1, properties.loteMaximo())
                 )
         ).stream().map(ProcessadorPendenciaRemocaoAvatarUsuarioService::mapearPendencia).toList();
     }
@@ -95,29 +95,20 @@ public class ProcessadorPendenciaRemocaoAvatarUsuarioService {
                     .key(pendencia.storageKey())
                     .build());
             marcarRemovida(pendencia.id());
-            LOGGER.info(
-                    "qa_avatar_remocao_storage_removida pendenciaId={} bucket={} storageKey={}",
-                    pendencia.id(),
-                    pendencia.bucket(),
-                    pendencia.storageKey()
-            );
+            LOGGER.info("qa_avatar_remocao_storage_removida");
             return true;
         } catch (NoSuchKeyException ex) {
             marcarRemovida(pendencia.id());
-            LOGGER.info(
-                    "qa_avatar_remocao_storage_ja_ausente pendenciaId={} bucket={} storageKey={}",
-                    pendencia.id(),
-                    pendencia.bucket(),
-                    pendencia.storageKey()
-            );
+            LOGGER.info("qa_avatar_remocao_storage_ja_ausente");
             return true;
         } catch (S3Exception | SdkClientException ex) {
-            marcarFalha(pendencia.id(), ex.getClass().getSimpleName(), ex.getMessage());
-            LOGGER.warn(
-                    "qa_avatar_remocao_storage_falhou pendenciaId={} bucket={} storageKey={} erro={}",
+            marcarFalha(
                     pendencia.id(),
-                    pendencia.bucket(),
-                    pendencia.storageKey(),
+                    ex.getClass().getSimpleName(),
+                    "Falha ao remover objeto de avatar no armazenamento."
+            );
+            LOGGER.warn(
+                    "qa_avatar_remocao_storage_falhou tipoErro={}",
                     ex.getClass().getSimpleName()
             );
             return false;

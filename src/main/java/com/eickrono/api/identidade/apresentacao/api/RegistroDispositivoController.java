@@ -7,16 +7,25 @@ import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.PerfilSistemaProjetoPorEmailResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarCadastroContaSessaoSocialPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarFormasAcessoUsuarioPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.LocalizarPerfilSistemaProjetoPorEmailPortaEntrada;
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ClienteAdministracaoVinculosSociaisKeycloak;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorCadastroContaSessaoSocialJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
 import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
 import com.eickrono.api.identidade.apresentacao.dto.ReenvioCodigoRequest;
 import com.eickrono.api.identidade.apresentacao.dto.RegistrarEventosOfflineRequest;
+import com.eickrono.api.identidade.aplicacao.comando.EventoOfflineDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.RegistrarEventosOfflineComando;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
+import com.eickrono.api.identidade.aplicacao.comando.ConfirmarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.ReenviarCodigoDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SolicitarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.resultado.ConfirmacaoRegistroDispositivoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.PoliticaOfflineDispositivoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.RegistroDispositivoResultado;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoRequest;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoSessaoResponse;
@@ -28,8 +37,10 @@ import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSil
 import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoService;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -58,9 +69,9 @@ public class RegistroDispositivoController {
     private final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;
     private final ClienteAdministracaoVinculosSociaisKeycloak clienteAdministracaoVinculosSociaisKeycloak;
     private final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
-    private final LocalizadorCadastroContaSessaoSocialJdbc localizadorCadastroContaSessaoSocial;
-    private final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
-    private final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
+    private final ConsultarCadastroContaSessaoSocialPortaEntrada consultarCadastroContaSessaoSocial;
+    private final LocalizarPerfilSistemaProjetoPorEmailPortaEntrada localizadorPerfilSistemaProjetoPorEmail;
+    private final ConsultarFormasAcessoUsuarioPortaEntrada consultarFormasAcessoUsuario;
 
     public RegistroDispositivoController(RegistroDispositivoService registroDispositivoService,
                                          OfflineDispositivoService offlineDispositivoService,
@@ -68,25 +79,26 @@ public class RegistroDispositivoController {
                                          ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
                                          ClienteAdministracaoVinculosSociaisKeycloak clienteAdministracaoVinculosSociaisKeycloak,
                                          ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
-                                         LocalizadorCadastroContaSessaoSocialJdbc localizadorCadastroContaSessaoSocial,
-                                         LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail,
-                                         LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso) {
+                                         ConsultarCadastroContaSessaoSocialPortaEntrada consultarCadastroContaSessaoSocial,
+                                         LocalizarPerfilSistemaProjetoPorEmailPortaEntrada localizadorPerfilSistemaProjetoPorEmail,
+                                         ConsultarFormasAcessoUsuarioPortaEntrada consultarFormasAcessoUsuario) {
         this.registroDispositivoService = registroDispositivoService;
         this.offlineDispositivoService = offlineDispositivoService;
         this.registroDispositivoLoginSilenciosoService = registroDispositivoLoginSilenciosoService;
         this.clienteContextoPessoaPerfilSistema = clienteContextoPessoaPerfilSistema;
         this.clienteAdministracaoVinculosSociaisKeycloak = clienteAdministracaoVinculosSociaisKeycloak;
         this.resolvedorProjetoFluxoPublico = resolvedorProjetoFluxoPublico;
-        this.localizadorCadastroContaSessaoSocial = localizadorCadastroContaSessaoSocial;
+        this.consultarCadastroContaSessaoSocial = consultarCadastroContaSessaoSocial;
         this.localizadorPerfilSistemaProjetoPorEmail = localizadorPerfilSistemaProjetoPorEmail;
-        this.localizadorUsuarioFormaAcesso = localizadorUsuarioFormaAcesso;
+        this.consultarFormasAcessoUsuario = consultarFormasAcessoUsuario;
     }
 
     @PostMapping("/registro")
     public ResponseEntity<RegistroDispositivoResponse> solicitarRegistro(@Valid @RequestBody RegistroDispositivoRequest request,
                                                                          @AuthenticationPrincipal Jwt jwt) {
-        RegistroDispositivoResponse resposta = registroDispositivoService.solicitarRegistro(request, Optional.ofNullable(jwt));
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(resposta);
+        RegistroDispositivoResultado resultado = registroDispositivoService.solicitarRegistro(
+                mapearSolicitacaoRegistro(request), Optional.ofNullable(jwt));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(mapearRegistro(resultado));
     }
 
     @PostMapping("/registro/silencioso")
@@ -105,7 +117,8 @@ public class RegistroDispositivoController {
                         montarDetalhesSocialSemPerfilSistemaNoProjeto(usuarioSub, jwt, request)
                 ));
         validarContaLiberadaParaSessaoSocial(contexto, usuarioSub);
-        DispositivoSessaoRegistrado resposta = registroDispositivoLoginSilenciosoService.registrar(contexto, request);
+        DispositivoSessaoRegistrado resposta = registroDispositivoLoginSilenciosoService.registrar(
+                contexto, mapearDispositivoSessao(request));
         return ResponseEntity.ok(new RegistroDispositivoSessaoResponse(
                 resposta.tokenDispositivo(),
                 resposta.tokenDispositivoExpiraEm()
@@ -116,8 +129,9 @@ public class RegistroDispositivoController {
     public ResponseEntity<ConfirmacaoRegistroResponse> confirmarRegistro(@PathVariable("id") UUID id,
                                                                          @Valid @RequestBody ConfirmacaoRegistroRequest request,
                                                                          @AuthenticationPrincipal Jwt jwt) {
-        ConfirmacaoRegistroResponse resposta = registroDispositivoService.confirmarRegistro(id, request, Optional.ofNullable(jwt));
-        return ResponseEntity.ok(resposta);
+        ConfirmacaoRegistroDispositivoResultado resultado = registroDispositivoService.confirmarRegistro(
+                id, mapearConfirmacaoRegistro(request), Optional.ofNullable(jwt));
+        return ResponseEntity.ok(mapearConfirmacaoRegistro(resultado));
     }
 
     @PostMapping("/offline/eventos")
@@ -127,20 +141,141 @@ public class RegistroDispositivoController {
         offlineDispositivoService.registrarEventosOffline(
                 extrairSub(jwt).orElseThrow(),
                 tokenDispositivo,
-                request);
+                mapearRegistroEventosOffline(request));
         return ResponseEntity.accepted().build();
     }
 
     @org.springframework.web.bind.annotation.GetMapping("/offline/politica")
     public ResponseEntity<PoliticaOfflineDispositivoResponse> obterPoliticaOffline() {
-        return ResponseEntity.ok(offlineDispositivoService.obterPolitica());
+        return ResponseEntity.ok(mapearPoliticaOffline(offlineDispositivoService.obterPolitica()));
+    }
+
+    /**
+     * Converte o contrato HTTP de reconciliação em comando do caso de uso.
+     *
+     * @param request corpo HTTP com os eventos do dispositivo.
+     * @return comando independente do transporte para a camada de aplicação.
+     */
+    private RegistrarEventosOfflineComando mapearRegistroEventosOffline(
+            RegistrarEventosOfflineRequest request) {
+        return new RegistrarEventosOfflineComando(request == null ? List.of() : request.eventos().stream()
+                .map(evento -> new EventoOfflineDispositivoComando(
+                        evento.tipoEvento(), evento.ocorridoEm(), evento.detalhes()))
+                .toList());
+    }
+
+    /**
+     * Converte o resultado de aplicação para o contrato HTTP público existente.
+     *
+     * @param resultado política calculada pelo caso de uso.
+     * @return resposta serializável sem expor o modelo de aplicação.
+     */
+    private PoliticaOfflineDispositivoResponse mapearPoliticaOffline(
+            PoliticaOfflineDispositivoResultado resultado) {
+        return new PoliticaOfflineDispositivoResponse(
+                resultado.permitido(),
+                resultado.tempoMaximoMinutos(),
+                resultado.exigeReconciliacao(),
+                resultado.condicoesBloqueio());
+    }
+
+    /**
+     * Converte os dados HTTP de dispositivo para o comando usado pela aplicação.
+     *
+     * @param request contrato HTTP recebido na abertura silenciosa de sessão.
+     * @return comando sem anotações ou tipos do transporte web.
+     */
+    private DispositivoSessaoComando mapearDispositivoSessao(
+            final com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest request) {
+        return new DispositivoSessaoComando(
+                request.plataforma(),
+                request.aplicacaoId(),
+                request.identificadorInstalacao(),
+                request.modelo(),
+                request.fabricante(),
+                request.sistemaOperacional(),
+                request.versaoSistema(),
+                request.versaoApp());
     }
 
     @PostMapping("/registro/{id}/reenviar")
     public ResponseEntity<Void> reenviarCodigos(@PathVariable("id") UUID id,
                                                 @RequestBody(required = false) ReenvioCodigoRequest request) {
-        registroDispositivoService.reenviarCodigos(id, request == null ? new ReenvioCodigoRequest() : request);
+        registroDispositivoService.reenviarCodigos(id, mapearReenvioCodigo(request));
         return ResponseEntity.status(HttpStatus.ACCEPTED).build();
+    }
+
+    /**
+     * Converte o contrato HTTP de solicitação no comando puro do caso de uso.
+     *
+     * @param request corpo HTTP validado com dados do dispositivo.
+     * @return comando de aplicação sem anotações ou tipos da apresentação.
+     */
+    private SolicitarRegistroDispositivoComando mapearSolicitacaoRegistro(
+            RegistroDispositivoRequest request) {
+        RegistroDispositivoRequest requisicao = Objects.requireNonNull(request, "request é obrigatório");
+        return new SolicitarRegistroDispositivoComando(
+                requisicao.getEmail(),
+                requisicao.getTelefone(),
+                requisicao.getFingerprint(),
+                requisicao.getPlataforma(),
+                requisicao.getVersaoAplicativo(),
+                requisicao.getChavePublica());
+    }
+
+    /**
+     * Converte o contrato HTTP de confirmação no comando puro do caso de uso.
+     *
+     * @param request corpo HTTP validado com os códigos informados.
+     * @return comando de aplicação com os códigos de e-mail e SMS.
+     */
+    private ConfirmarRegistroDispositivoComando mapearConfirmacaoRegistro(
+            ConfirmacaoRegistroRequest request) {
+        ConfirmacaoRegistroRequest requisicao = Objects.requireNonNull(request, "request é obrigatório");
+        return new ConfirmarRegistroDispositivoComando(
+                requisicao.getCodigoSms(), requisicao.getCodigoEmail());
+    }
+
+    /**
+     * Converte a seleção HTTP de canais para o comando de reenvio.
+     *
+     * @param request corpo opcional recebido do cliente.
+     * @return comando com valores nulos quando o cliente usar o padrão de canais.
+     */
+    private ReenviarCodigoDispositivoComando mapearReenvioCodigo(ReenvioCodigoRequest request) {
+        return request == null
+                ? new ReenviarCodigoDispositivoComando(null, null)
+                : new ReenviarCodigoDispositivoComando(
+                        request.getReenviarSms(), request.getReenviarEmail());
+    }
+
+    /**
+     * Converte o resultado de início de registro para o contrato HTTP vigente.
+     *
+     * @param resultado dados puros retornados pela aplicação.
+     * @return resposta serializável enviada ao cliente HTTP.
+     */
+    private RegistroDispositivoResponse mapearRegistro(RegistroDispositivoResultado resultado) {
+        return new RegistroDispositivoResponse(
+                resultado.registroId(),
+                resultado.expiraEm(),
+                resultado.status(),
+                resultado.canaisConfirmacao());
+    }
+
+    /**
+     * Converte o resultado de confirmação para o contrato HTTP vigente.
+     *
+     * @param resultado dados puros do token emitido.
+     * @return resposta serializável com token e instantes correspondentes.
+     */
+    private ConfirmacaoRegistroResponse mapearConfirmacaoRegistro(
+            ConfirmacaoRegistroDispositivoResultado resultado) {
+        return new ConfirmacaoRegistroResponse(
+                resultado.tokenDispositivo(),
+                resultado.tokenExpiraEm(),
+                resultado.registroId(),
+                resultado.emitidoEm());
     }
 
     @PostMapping("/revogar")
@@ -285,7 +420,7 @@ public class RegistroDispositivoController {
         }
 
         for (IdentidadeFederadaKeycloak identidadeFederada : listarIdentidadesFederadasSeguras(usuarioSub)) {
-            Optional<ContextoPessoaPerfilSistema> contextoPorFormaAcesso = localizadorUsuarioFormaAcesso
+            Optional<ContextoPessoaPerfilSistema> contextoPorFormaAcesso = consultarFormasAcessoUsuario
                     .localizarSubPorFormaSocial(
                             identidadeFederada.provedor().getAliasFormaAcesso(),
                             identidadeFederada.identificadorCanonico()
@@ -395,13 +530,13 @@ public class RegistroDispositivoController {
                                                                                             final String usuarioSub) {
         Optional<CadastroContaSessaoSocialResolvido> cadastroPorContexto = Optional.ofNullable(contexto.sub())
                 .filter(StringUtils::hasText)
-                .flatMap(localizadorCadastroContaSessaoSocial::localizarPorSub);
+                .flatMap(consultarCadastroContaSessaoSocial::localizarPorSub);
         if (cadastroPorContexto.isPresent()) {
             return cadastroPorContexto;
         }
         return Optional.ofNullable(usuarioSub)
                 .filter(StringUtils::hasText)
-                .flatMap(localizadorCadastroContaSessaoSocial::localizarPorSub);
+                .flatMap(consultarCadastroContaSessaoSocial::localizarPorSub);
     }
 
     private boolean emailPrincipalLocalVerificado(final ContextoPessoaPerfilSistema contexto) {
@@ -409,9 +544,9 @@ public class RegistroDispositivoController {
             return true;
         }
         if (StringUtils.hasText(contexto.sub())) {
-            return localizadorUsuarioFormaAcesso.emailPrincipalVerificadoPorSub(contexto.sub());
+            return consultarFormasAcessoUsuario.emailPrincipalVerificadoPorSub(contexto.sub());
         }
-        return localizadorUsuarioFormaAcesso.emailPrincipalVerificadoPorEmail(contexto.emailPrincipal());
+        return consultarFormasAcessoUsuario.emailPrincipalVerificadoPorEmail(contexto.emailPrincipal());
     }
 
     private java.util.List<IdentidadeFederadaKeycloak> listarIdentidadesFederadasSeguras(final String usuarioSub) {

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eickrono.api.identidade.AplicacaoApiIdentidade;
+import com.eickrono.api.identidade.adaptador.saida.persistencia.VinculoOrganizacionalJpaRepositorio;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
@@ -44,12 +45,15 @@ class VinculosOrganizacionaisControllerIT {
     @Autowired
     private VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio;
 
+    @Autowired
+    private VinculoOrganizacionalJpaRepositorio vinculoOrganizacionalJpaRepositorio;
+
     @MockBean
     private ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;
 
     @BeforeEach
     void limparEstado() {
-        vinculoOrganizacionalRepositorio.deleteAll();
+        vinculoOrganizacionalJpaRepositorio.deleteAll();
     }
 
     @Test

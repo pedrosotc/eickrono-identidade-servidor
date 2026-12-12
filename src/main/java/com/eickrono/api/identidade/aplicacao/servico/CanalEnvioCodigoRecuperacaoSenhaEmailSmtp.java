@@ -1,8 +1,8 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaEmailException;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import com.eickrono.api.identidade.dominio.modelo.RecuperacaoSenha;
-import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,10 +13,10 @@ public class CanalEnvioCodigoRecuperacaoSenhaEmailSmtp implements CanalEnvioCodi
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CanalEnvioCodigoRecuperacaoSenhaEmailSmtp.class);
     private final JavaMailSender javaMailSender;
-    private final CadastroEmailProperties cadastroEmailProperties;
+    private final PoliticaEmailCadastro cadastroEmailProperties;
 
     public CanalEnvioCodigoRecuperacaoSenhaEmailSmtp(final JavaMailSender javaMailSender,
-                                                     final CadastroEmailProperties cadastroEmailProperties) {
+                                                     final PoliticaEmailCadastro cadastroEmailProperties) {
         this.javaMailSender = Objects.requireNonNull(javaMailSender, "javaMailSender e obrigatorio");
         this.cadastroEmailProperties = Objects.requireNonNull(
                 cadastroEmailProperties, "cadastroEmailProperties e obrigatorio");
@@ -38,7 +38,7 @@ public class CanalEnvioCodigoRecuperacaoSenhaEmailSmtp implements CanalEnvioCodi
                             "recuperacao_email_smtp_enviado",
                             "recuperacao_email_smtp_falhou",
                             recuperacao.getEmailPrincipal(),
-                            cadastroEmailProperties.getAssuntoRecuperacaoSenha(),
+                            cadastroEmailProperties.assuntoRecuperacaoSenha(),
                             criarCorpoMensagem(recuperacao, codigoConfirmacao),
                             recuperacao.getFluxoId().toString(),
                             recuperacao.getProtocoloSuporte()
@@ -68,7 +68,7 @@ public class CanalEnvioCodigoRecuperacaoSenhaEmailSmtp implements CanalEnvioCodi
                 .formatted(
                         FormatadorContextoEmailFluxoPublico.descreverOrigem(
                                 cadastroEmailProperties,
-                                new com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico(
+                                new com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico(
                                         recuperacaoSenha.getLocaleSolicitante(),
                                         recuperacaoSenha.getTimeZoneSolicitante(),
                                         recuperacaoSenha.getTipoProdutoExibicao(),
@@ -81,7 +81,7 @@ public class CanalEnvioCodigoRecuperacaoSenhaEmailSmtp implements CanalEnvioCodi
                         recuperacaoSenha.getProtocoloSuporte(),
                         FormatadorContextoEmailFluxoPublico.formatarValidadeLocal(
                                 recuperacaoSenha.getCodigoEmailExpiraEm(),
-                                new com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico(
+                                new com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico(
                                         recuperacaoSenha.getLocaleSolicitante(),
                                         recuperacaoSenha.getTimeZoneSolicitante(),
                                         recuperacaoSenha.getTipoProdutoExibicao(),

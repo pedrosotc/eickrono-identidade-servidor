@@ -45,9 +45,7 @@ public class ArmazenamentoAvatarUsuarioLocal implements ArmazenamentoAvatarUsuar
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Nao foi possivel armazenar avatar.", ex);
         }
         LOGGER.info(
-                "qa_avatar_storage_local_fim storageKey={} contentType={} tamanhoBytes={}",
-                storageKey,
-                contentType,
+                "qa_avatar_storage_local_fim tamanhoBytes={}",
                 conteudo.length
         );
         return new ArquivoAvatarArmazenado(

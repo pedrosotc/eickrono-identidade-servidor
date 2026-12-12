@@ -1,8 +1,8 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaEmailException;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
-import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,10 +13,10 @@ public class CanalEnvioCodigoCadastroEmailSmtp implements CanalEnvioCodigoCadast
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CanalEnvioCodigoCadastroEmailSmtp.class);
     private final JavaMailSender javaMailSender;
-    private final CadastroEmailProperties cadastroEmailProperties;
+    private final PoliticaEmailCadastro cadastroEmailProperties;
 
     public CanalEnvioCodigoCadastroEmailSmtp(final JavaMailSender javaMailSender,
-                                             final CadastroEmailProperties cadastroEmailProperties) {
+                                             final PoliticaEmailCadastro cadastroEmailProperties) {
         this.javaMailSender = Objects.requireNonNull(javaMailSender, "javaMailSender e obrigatorio");
         this.cadastroEmailProperties = Objects.requireNonNull(
                 cadastroEmailProperties, "cadastroEmailProperties e obrigatorio");
@@ -38,7 +38,7 @@ public class CanalEnvioCodigoCadastroEmailSmtp implements CanalEnvioCodigoCadast
                             "cadastro_email_smtp_enviado",
                             "cadastro_email_smtp_falhou",
                             cadastro.getEmailPrincipal(),
-                            cadastroEmailProperties.getAssunto(),
+                            cadastroEmailProperties.assuntoCadastro(),
                             criarCorpoMensagem(cadastro, codigoConfirmacao),
                             cadastro.getCadastroId().toString(),
                             cadastro.getProtocoloSuporte()
@@ -68,7 +68,7 @@ public class CanalEnvioCodigoCadastroEmailSmtp implements CanalEnvioCodigoCadast
                 .formatted(
                         FormatadorContextoEmailFluxoPublico.descreverOrigem(
                                 cadastroEmailProperties,
-                                new com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico(
+                                new com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico(
                                         cadastroConta.getLocaleSolicitante(),
                                         cadastroConta.getTimeZoneSolicitante(),
                                         cadastroConta.getTipoProdutoExibicao(),
@@ -81,7 +81,7 @@ public class CanalEnvioCodigoCadastroEmailSmtp implements CanalEnvioCodigoCadast
                         cadastroConta.getProtocoloSuporte(),
                         FormatadorContextoEmailFluxoPublico.formatarValidadeLocal(
                                 cadastroConta.getCodigoEmailExpiraEm(),
-                                new com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico(
+                                new com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico(
                                         cadastroConta.getLocaleSolicitante(),
                                         cadastroConta.getTimeZoneSolicitante(),
                                         cadastroConta.getTipoProdutoExibicao(),

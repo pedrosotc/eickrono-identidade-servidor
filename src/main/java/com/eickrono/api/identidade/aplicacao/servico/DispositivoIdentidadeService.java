@@ -2,6 +2,7 @@ package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import jakarta.transaction.Transactional;
 import java.util.Objects;
@@ -13,9 +14,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class DispositivoIdentidadeService {
 
-    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
+    private final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc;
 
-    public DispositivoIdentidadeService(final DispositivoCanonicoJdbc dispositivoCanonicoJdbc) {
+    public DispositivoIdentidadeService(final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc) {
         this.dispositivoCanonicoJdbc = Objects.requireNonNull(
                 dispositivoCanonicoJdbc,
                 "dispositivoCanonicoJdbc é obrigatório");

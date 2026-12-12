@@ -6,9 +6,17 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface CadastroContaRepositorio extends JpaRepository<CadastroConta, Long> {
+/**
+ * Abstrai a persistência dos agregados de cadastro sem expor tecnologia de banco ao domínio.
+ */
+public interface CadastroContaRepositorio {
+
+    /** @param cadastro agregado a gravar. @return agregado persistido. */
+    CadastroConta save(CadastroConta cadastro);
+
+    /** @param cadastro agregado a excluir. */
+    void delete(CadastroConta cadastro);
 
     Optional<CadastroConta> findByCadastroId(UUID cadastroId);
 

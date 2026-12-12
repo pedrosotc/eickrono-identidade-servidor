@@ -1,6 +1,11 @@
 package com.eickrono.api.identidade.apresentacao.api;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,16 +13,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eickrono.api.identidade.AplicacaoApiIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.DesafioAtestacaoApp;
-import com.eickrono.api.identidade.dominio.repositorio.DesafioAtestacaoAppRepositorio;
+import com.eickrono.api.identidade.aplicacao.modelo.DesafioAtestacaoGerado;
+import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoAtestacaoAppConcluida;
+import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoLocalAtestacaoAppResultado;
+import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoOficialAtestacaoAppResultado;
+import com.eickrono.api.identidade.aplicacao.modelo.StatusValidacaoAtestacaoApp;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
+import com.eickrono.api.identidade.dominio.modelo.OperacaoAtestacaoApp;
+import com.eickrono.api.identidade.dominio.modelo.PlataformaAtestacaoApp;
+import com.eickrono.api.identidade.dominio.modelo.ProvedorAtestacaoApp;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Objects;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,12 +51,21 @@ class AtestacaoAppInternaControllerIT {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private DesafioAtestacaoAppRepositorio desafioRepositorio;
+    @MockBean
+    private ClienteAutenticacaoSessao clienteAutenticacaoSessao;
 
     @Test
     void deveGerarDesafioInternoComSegredoValido() throws Exception {
-        desafioRepositorio.deleteAll();
+        when(clienteAutenticacaoSessao.gerarDesafioAtestacaoApp(
+                eq(OperacaoAtestacaoApp.LOGIN),
+                eq(PlataformaAtestacaoApp.ANDROID),
+                eq("sub-teste"),
+                eq(99L),
+                eq(java.util.UUID.fromString("6cc70d55-3f39-4e2f-8f11-df45f0e3b911")),
+                eq(java.util.UUID.fromString("b4db9c0d-7068-44ff-b54e-bfd0a2db470e")),
+                eq("10.10.10.1"),
+                eq("JUnit/MockMvc")
+        )).thenReturn(desafio(PlataformaAtestacaoApp.ANDROID));
         mockMvc.perform(post("/identidade/atestacoes/interna/desafios")
                         .with(jwtInternoThimisu())
                         .header("X-Eickrono-Internal-Secret", SEGREDO_INTERNO)
@@ -65,27 +88,32 @@ class AtestacaoAppInternaControllerIT {
                 .andExpect(jsonPath("$.provedorEsperado").value("GOOGLE_PLAY_INTEGRITY"))
                 .andExpect(jsonPath("$.numeroProjetoNuvemAndroid").value("123456789"));
 
-        assertThat(desafioRepositorio.findAll())
-                .singleElement()
-                .extracting(
-                        DesafioAtestacaoApp::getIpSolicitante,
-                        DesafioAtestacaoApp::getUserAgentSolicitante,
-                        DesafioAtestacaoApp::getUsuarioSub,
-                        DesafioAtestacaoApp::getPessoaIdPerfil,
-                        DesafioAtestacaoApp::getCadastroId,
-                        DesafioAtestacaoApp::getRegistroDispositivoId)
-                .containsExactly(
-                        "10.10.10.1",
-                        "JUnit/MockMvc",
-                        "sub-teste",
-                        99L,
-                        java.util.UUID.fromString("6cc70d55-3f39-4e2f-8f11-df45f0e3b911"),
-                        java.util.UUID.fromString("b4db9c0d-7068-44ff-b54e-bfd0a2db470e"));
+        verify(clienteAutenticacaoSessao).gerarDesafioAtestacaoApp(
+                eq(OperacaoAtestacaoApp.LOGIN),
+                eq(PlataformaAtestacaoApp.ANDROID),
+                eq("sub-teste"),
+                eq(99L),
+                eq(java.util.UUID.fromString("6cc70d55-3f39-4e2f-8f11-df45f0e3b911")),
+                eq(java.util.UUID.fromString("b4db9c0d-7068-44ff-b54e-bfd0a2db470e")),
+                eq("10.10.10.1"),
+                eq("JUnit/MockMvc")
+        );
     }
 
     @Test
     void deveValidarComprovanteInternoEConsumirDesafio() throws Exception {
-        desafioRepositorio.deleteAll();
+        when(clienteAutenticacaoSessao.gerarDesafioAtestacaoApp(
+                eq(OperacaoAtestacaoApp.LOGIN),
+                eq(PlataformaAtestacaoApp.IOS),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull()
+        )).thenReturn(desafio(PlataformaAtestacaoApp.IOS));
+        when(clienteAutenticacaoSessao.validarAtestacaoApp(any()))
+                .thenReturn(validacao(PlataformaAtestacaoApp.IOS));
         JsonNode desafio = criarDesafio("IOS");
 
         mockMvc.perform(post("/identidade/atestacoes/interna/validacoes")
@@ -110,15 +138,11 @@ class AtestacaoAppInternaControllerIT {
                 .andExpect(jsonPath("$.statusValidacao").value("VALIDADA_LOCALMENTE"))
                 .andExpect(jsonPath("$.identificadorDesafio").value(desafio.get("identificadorDesafio").asText()));
 
-        assertThat(desafioRepositorio.findByIdentificadorDesafio(desafio.get("identificadorDesafio").asText()))
-                .get()
-                .extracting(DesafioAtestacaoApp::getConsumidoEm)
-                .isNotNull();
+        verify(clienteAutenticacaoSessao).validarAtestacaoApp(any());
     }
 
     @Test
     void deveRecusarSegredoInternoInvalido() throws Exception {
-        desafioRepositorio.deleteAll();
         mockMvc.perform(post("/identidade/atestacoes/interna/desafios")
                         .with(jwtInternoThimisu())
                         .header("X-Eickrono-Internal-Secret", "segredo-invalido")
@@ -130,6 +154,7 @@ class AtestacaoAppInternaControllerIT {
                                 }
                                 """))
                 .andExpect(status().isUnauthorized());
+        verifyNoInteractions(clienteAutenticacaoSessao);
     }
 
     private JsonNode criarDesafio(final String plataforma) throws Exception {
@@ -148,6 +173,35 @@ class AtestacaoAppInternaControllerIT {
                 .getResponse()
                 .getContentAsString();
         return objectMapper.readTree(Objects.requireNonNull(corpo));
+    }
+
+    private static DesafioAtestacaoGerado desafio(final PlataformaAtestacaoApp plataforma) {
+        return new DesafioAtestacaoGerado(
+                "desafio-central",
+                "nonce-central",
+                OffsetDateTime.parse("2026-03-18T21:05:00Z"),
+                OperacaoAtestacaoApp.LOGIN,
+                plataforma,
+                plataforma.getProvedorPadrao(),
+                plataforma == PlataformaAtestacaoApp.ANDROID ? "123456789" : null
+        );
+    }
+
+    private static ValidacaoAtestacaoAppConcluida validacao(final PlataformaAtestacaoApp plataforma) {
+        return new ValidacaoAtestacaoAppConcluida(
+                new ValidacaoLocalAtestacaoAppResultado(
+                        "desafio-central",
+                        OperacaoAtestacaoApp.LOGIN,
+                        plataforma,
+                        plataforma.getProvedorPadrao(),
+                        OffsetDateTime.parse("2026-03-18T21:00:00Z"),
+                        OffsetDateTime.parse("2026-03-18T21:05:00Z"),
+                        OffsetDateTime.parse("2026-03-18T21:00:00Z"),
+                        "key-id-teste"
+                ),
+                ValidacaoOficialAtestacaoAppResultado.naoExecutada("validacao oficial desabilitada no teste"),
+                StatusValidacaoAtestacaoApp.VALIDADA_LOCALMENTE
+        );
     }
 
     private RequestPostProcessor jwtInternoThimisu() {

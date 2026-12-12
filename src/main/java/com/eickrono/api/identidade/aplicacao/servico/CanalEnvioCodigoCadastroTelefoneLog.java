@@ -4,8 +4,10 @@ import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+@Profile("!hml & !stg & !prod")
 @Component
 public class CanalEnvioCodigoCadastroTelefoneLog implements CanalEnvioCodigoCadastroTelefone {
 
@@ -13,19 +15,12 @@ public class CanalEnvioCodigoCadastroTelefoneLog implements CanalEnvioCodigoCada
 
     @Override
     public void enviar(final CadastroConta cadastroConta, final String codigo) {
-        CadastroConta cadastro = Objects.requireNonNull(cadastroConta, "cadastroConta é obrigatório");
+        Objects.requireNonNull(cadastroConta, "cadastroConta é obrigatório");
         String codigoConfirmacao = Objects.requireNonNull(codigo, "codigo é obrigatório").trim();
         if (codigoConfirmacao.isBlank()) {
             throw new IllegalArgumentException("codigo é obrigatório");
         }
 
-        LOGGER.info(
-                "Enviando código de confirmação de cadastro por {} para {} (cadastroId={}, sistema={}) - código={}",
-                cadastro.getCanalValidacaoTelefone(),
-                cadastro.getTelefonePrincipal(),
-                cadastro.getCadastroId(),
-                cadastro.getSistemaSolicitante(),
-                codigoConfirmacao
-        );
+        LOGGER.info("Entrega de código de cadastro por telefone simulada pelo provedor de log; valor omitido.");
     }
 }

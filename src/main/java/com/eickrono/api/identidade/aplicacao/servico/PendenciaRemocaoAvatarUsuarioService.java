@@ -1,9 +1,9 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiResponse;
-import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarRemocaoProperties;
-import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarStorageProperties;
+import com.eickrono.api.identidade.aplicacao.comando.MaterializarPendenciasRemocaoAvatarComando;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaArmazenamentoAvatar;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaRemocaoAvatar;
+import com.eickrono.api.identidade.aplicacao.resultado.MaterializarPendenciasRemocaoAvatarResultado;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,33 +28,37 @@ public class PendenciaRemocaoAvatarUsuarioService {
     private static final String STATUS_PENDENTE = "PENDENTE";
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-    private final AvatarStorageProperties storageProperties;
-    private final AvatarRemocaoProperties remocaoProperties;
+    private final PoliticaArmazenamentoAvatar storageProperties;
+    private final PoliticaRemocaoAvatar remocaoProperties;
 
     public PendenciaRemocaoAvatarUsuarioService(final NamedParameterJdbcTemplate jdbcTemplate,
-                                               final AvatarStorageProperties storageProperties,
-                                               final AvatarRemocaoProperties remocaoProperties) {
+                                               final PoliticaArmazenamentoAvatar storageProperties,
+                                               final PoliticaRemocaoAvatar remocaoProperties) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate é obrigatório");
         this.storageProperties = Objects.requireNonNull(storageProperties, "storageProperties é obrigatório");
         this.remocaoProperties = Objects.requireNonNull(remocaoProperties, "remocaoProperties é obrigatório");
     }
 
+    /**
+     * Cria, de forma idempotente, pendências para avatares ainda armazenados.
+     *
+     * @param comando dados de aplicação com correlação, produto e usuários alvo.
+     * @return resultado com a quantidade de pendências e os avatares avaliados.
+     */
     @Transactional
-    public MaterializarPendenciasRemocaoAvatarInternoApiResponse materializar(
-            final MaterializarPendenciasRemocaoAvatarInternoApiRequest request) {
-        UUID correlacaoId = uuidObrigatorio(request.correlacaoId(), "correlacaoId");
-        String produto = textoObrigatorio(request.produto(), "produto").toUpperCase(Locale.ROOT);
-        List<UUID> usuarioClienteIds = uuidsObrigatorios(request.usuarioClienteIds(), "usuarioClienteIds");
-        String bucket = textoObrigatorio(storageProperties.getBucket(), "identidade.avatar.storage.bucket");
+    public MaterializarPendenciasRemocaoAvatarResultado materializar(
+            final MaterializarPendenciasRemocaoAvatarComando comando) {
+        UUID correlacaoId = uuidObrigatorio(comando.correlacaoId(), "correlacaoId");
+        String produto = textoObrigatorio(comando.produto(), "produto").toUpperCase(Locale.ROOT);
+        List<UUID> usuarioClienteIds = uuidsObrigatorios(comando.usuarioClienteIds(), "usuarioClienteIds");
+        String bucket = textoObrigatorio(storageProperties.bucket(), "identidade.avatar.storage.bucket");
         OffsetDateTime retencaoExpiraEm = OffsetDateTime.now()
-                .plusDays(Math.max(1, remocaoProperties.getPendenciaRetencaoDias()));
+                .plusDays(Math.max(1, remocaoProperties.pendenciaRetencaoDias()));
         LOGGER.info(
-                "avatar_remocao_pendencia_materializacao_iniciada correlacaoId={} produto={} usuariosCliente={} bucket={} retencaoDias={}",
+                "avatar_remocao_pendencia_materializacao_iniciada correlacaoId={} usuariosCliente={} retencaoDias={}",
                 correlacaoId,
-                produto,
                 usuarioClienteIds.size(),
-                bucket,
-                Math.max(1, remocaoProperties.getPendenciaRetencaoDias())
+                Math.max(1, remocaoProperties.pendenciaRetencaoDias())
         );
 
         List<AvatarRemovivel> avatares = buscarAvataresRemoviveis(usuarioClienteIds);
@@ -72,19 +76,16 @@ public class PendenciaRemocaoAvatarUsuarioService {
                 materializadas++;
             }
             LOGGER.info(
-                    "avatar_remocao_pendencia_item_materializado correlacaoId={} avatarId={} usuarioClienteId={} origem={} inserido={}",
+                    "avatar_remocao_pendencia_item_materializado correlacaoId={} inserido={}",
                     correlacaoId,
-                    avatar.avatarId(),
-                    avatar.usuarioClienteId(),
-                    avatar.origem(),
                     linhas > 0
             );
             avatarIds.add(avatar.avatarId().toString());
             storageKeys.add(avatar.storageKey());
         }
 
-        MaterializarPendenciasRemocaoAvatarInternoApiResponse resposta =
-                new MaterializarPendenciasRemocaoAvatarInternoApiResponse(
+        MaterializarPendenciasRemocaoAvatarResultado resposta =
+                new MaterializarPendenciasRemocaoAvatarResultado(
                 correlacaoId.toString(),
                 produto,
                 materializadas,

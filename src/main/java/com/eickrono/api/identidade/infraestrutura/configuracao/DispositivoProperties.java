@@ -1,12 +1,14 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaCodigoDispositivo;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaTokenDispositivo;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Propriedades relacionadas ao fluxo de registro de dispositivos.
  */
 @ConfigurationProperties(prefix = "identidade.dispositivo")
-public class DispositivoProperties {
+public class DispositivoProperties implements PoliticaCodigoDispositivo, PoliticaTokenDispositivo {
 
     private final Token token = new Token();
     private final Codigo codigo = new Codigo();
@@ -27,6 +29,66 @@ public class DispositivoProperties {
 
     public Offline getOffline() {
         return offline;
+    }
+
+    /** @return segredo HMAC da política de códigos. */
+    @Override
+    public String segredoHmacCodigo() {
+        return getCodigo().getSegredoHmac();
+    }
+
+    /** @return quantidade configurada de dígitos do código. */
+    @Override
+    public int tamanhoCodigo() {
+        return getCodigo().getTamanho();
+    }
+
+    /** @return máximo de tentativas inválidas para o código. */
+    @Override
+    public int tentativasMaximasCodigo() {
+        return getCodigo().getTentativasMaximas();
+    }
+
+    /** @return máximo de reenvios permitidos para o código. */
+    @Override
+    public int reenviosMaximosCodigo() {
+        return getCodigo().getReenviosMaximos();
+    }
+
+    /** @return duração de validade do código em horas. */
+    @Override
+    public long expiracaoCodigoHoras() {
+        return getCodigo().getExpiracaoHoras();
+    }
+
+    /** @return identificador do fornecedor de SMS selecionado. */
+    @Override
+    public String fornecedorSms() {
+        return getOnboarding().getSmsFornecedor();
+    }
+
+    /** @return indica se a confirmação por SMS está habilitada. */
+    @Override
+    public boolean smsHabilitado() {
+        return getOnboarding().isSmsHabilitado();
+    }
+
+    /** @return segredo HMAC usado para tokens de dispositivo. */
+    @Override
+    public String segredoHmacToken() {
+        return getToken().getSegredoHmac();
+    }
+
+    /** @return quantidade de bytes aleatórios para o token. */
+    @Override
+    public int tamanhoTokenBytes() {
+        return getToken().getTamanhoBytes();
+    }
+
+    /** @return validade do token de dispositivo em horas. */
+    @Override
+    public long validadeTokenHoras() {
+        return getToken().getValidadeHoras();
     }
 
     public static class Token {

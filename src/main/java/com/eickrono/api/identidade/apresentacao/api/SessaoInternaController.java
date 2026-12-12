@@ -24,12 +24,17 @@ public class SessaoInternaController {
 
     private final AutenticacaoSessaoInternaServico servico;
     private final ValidadorChamadaInterna validadorChamadaInterna;
+    private final String clienteThimisu;
 
     public SessaoInternaController(final AutenticacaoSessaoInternaServico servico,
                                    final IntegracaoInternaProperties integracaoInternaProperties,
                                    final ValidadorChamadaInterna validadorChamadaInterna) {
         this.servico = Objects.requireNonNull(servico, "servico é obrigatório");
-        Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório");
+        this.clienteThimisu = Objects.requireNonNull(
+                Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório")
+                        .getClienteThimisu(),
+                "integracao.interna.cliente-thimisu é obrigatório"
+        );
         this.validadorChamadaInterna = Objects.requireNonNull(validadorChamadaInterna, "validadorChamadaInterna é obrigatório");
     }
 
@@ -37,7 +42,7 @@ public class SessaoInternaController {
     public SessaoInternaApiResposta abrirSessao(@RequestHeader(HEADER_SEGREDO_INTERNO) final String segredoInterno,
                                                 @AuthenticationPrincipal final Jwt jwt,
                                                 @Valid @RequestBody final CriarSessaoInternaApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "SessaoInternaController");
+        validadorChamadaInterna.validar(segredoInterno, jwt, "SessaoInternaController", clienteThimisu);
         SessaoInternaAutenticada sessao = servico.autenticar(request.login(), request.senha());
         return SessaoInternaApiResposta.de(sessao);
     }

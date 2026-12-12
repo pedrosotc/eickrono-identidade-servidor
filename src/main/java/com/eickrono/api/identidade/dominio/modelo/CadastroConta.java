@@ -1,164 +1,56 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 
-@Entity
-@Table(name = "cadastros_conta")
 public class CadastroConta {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(name = "cadastro_id", nullable = false, unique = true)
     private UUID cadastroId;
-
-    @Column(name = "protocolo_suporte", nullable = false, unique = true, length = 40)
     private String protocoloSuporte;
-
-    @Column(name = "subject_remoto", nullable = false, unique = true)
     private String subjectRemoto;
-
-    @Column(name = "pessoa_id_perfil")
     private Long pessoaIdPerfil;
-
-    @Column(name = "usuario_id_perfil", length = 36)
     private String perfilSistemaId;
-
-    @Column(name = "nome_completo", nullable = false)
     private String nomeCompleto;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "tipo_pessoa", nullable = false, length = 16)
     private TipoPessoaCadastro tipoPessoa;
-
-    @Column(name = "nome_fantasia")
     private String nomeFantasia;
-
-    @Column(name = "usuario", nullable = false, length = 255)
     private String usuario;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sexo", length = 16)
     private SexoPessoaCadastro sexo;
-
-    @Column(name = "pais_nascimento", length = 8)
     private String paisNascimento;
-
-    @Column(name = "data_nascimento")
     private LocalDate dataNascimento;
-
-    @Column(name = "email_principal", nullable = false, unique = true)
     private String emailPrincipal;
-
-    @Column(name = "telefone_principal", length = 32)
     private String telefonePrincipal;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "canal_validacao_telefone", length = 16)
     private CanalValidacaoTelefoneCadastro canalValidacaoTelefone;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
     private StatusCadastroConta status;
-
-    @Column(name = "codigo_email_hash", nullable = false, length = 64)
     private String codigoEmailHash;
-
-    @Column(name = "codigo_email_gerado_em", nullable = false)
     private OffsetDateTime codigoEmailGeradoEm;
-
-    @Column(name = "codigo_email_expira_em", nullable = false)
     private OffsetDateTime codigoEmailExpiraEm;
-
-    @Column(name = "tentativas_confirmacao_email", nullable = false)
     private int tentativasConfirmacaoEmail;
-
-    @Column(name = "reenvios_email", nullable = false)
     private int reenviosEmail;
-
-    @Column(name = "email_confirmado_em")
     private OffsetDateTime emailConfirmadoEm;
-
-    @Column(name = "codigo_telefone_hash", length = 64)
     private String codigoTelefoneHash;
-
-    @Column(name = "codigo_telefone_gerado_em")
     private OffsetDateTime codigoTelefoneGeradoEm;
-
-    @Column(name = "codigo_telefone_expira_em")
     private OffsetDateTime codigoTelefoneExpiraEm;
-
-    @Column(name = "telefone_confirmado_em")
     private OffsetDateTime telefoneConfirmadoEm;
-
-    @Column(name = "sistema_solicitante", nullable = false, length = 64)
     private String sistemaSolicitante;
-
-    @Column(name = "ip_solicitante", length = 64)
     private String ipSolicitante;
-
-    @Column(name = "user_agent_solicitante", length = 512)
     private String userAgentSolicitante;
-
-    @Column(name = "cliente_ecossistema_id")
     private Long clienteEcossistemaId;
-
-    @Column(name = "locale_solicitante", length = 16)
     private String localeSolicitante;
-
-    @Column(name = "time_zone_solicitante", length = 64)
     private String timeZoneSolicitante;
-
-    @Column(name = "tipo_produto_exibicao", length = 32)
     private String tipoProdutoExibicao;
-
-    @Column(name = "produto_exibicao", length = 128)
     private String produtoExibicao;
-
-    @Column(name = "canal_exibicao", length = 64)
     private String canalExibicao;
-
-    @Column(name = "empresa_exibicao", length = 128)
     private String empresaExibicao;
-
-    @Column(name = "ambiente_exibicao", length = 32)
     private String ambienteExibicao;
-
-    @Column(name = "exige_validacao_telefone_snapshot", nullable = false)
     private boolean exigeValidacaoTelefoneSnapshot;
-
-    @Column(name = "convite_organizacional_codigo", length = 128)
     private String conviteOrganizacionalCodigo;
-
-    @Column(name = "convite_organizacional_organizacao_id", length = 128)
     private String conviteOrganizacionalOrganizacaoId;
-
-    @Column(name = "convite_organizacional_nome_organizacao", length = 255)
     private String conviteOrganizacionalNomeOrganizacao;
-
-    @Column(name = "convite_organizacional_email_convidado", length = 255)
     private String conviteOrganizacionalEmailConvidado;
-
-    @Column(name = "convite_organizacional_exige_conta_separada")
     private Boolean conviteOrganizacionalExigeContaSeparada;
-
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
-
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
     protected CadastroConta() {

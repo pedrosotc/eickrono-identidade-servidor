@@ -8,8 +8,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiResponse;
+import com.eickrono.api.identidade.aplicacao.comando.MaterializarPendenciasRemocaoAvatarComando;
+import com.eickrono.api.identidade.aplicacao.resultado.MaterializarPendenciasRemocaoAvatarResultado;
 import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarRemocaoProperties;
 import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarStorageProperties;
 import java.util.List;
@@ -55,8 +55,8 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
                 )));
         when(jdbcTemplate.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1);
 
-        MaterializarPendenciasRemocaoAvatarInternoApiResponse response = service.materializar(
-                new MaterializarPendenciasRemocaoAvatarInternoApiRequest(
+        MaterializarPendenciasRemocaoAvatarResultado response = service.materializar(
+                new MaterializarPendenciasRemocaoAvatarComando(
                         correlacaoId.toString(),
                         "thimisu",
                         List.of(usuarioClienteId.toString())
@@ -90,7 +90,7 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
         );
 
         assertThatThrownBy(() -> service.materializar(
-                new MaterializarPendenciasRemocaoAvatarInternoApiRequest(
+                new MaterializarPendenciasRemocaoAvatarComando(
                         "11111111-1111-1111-1111-111111111111",
                         "THIMISU",
                         List.of("22222222-2222-2222-2222-222222222222")
@@ -120,7 +120,7 @@ class PendenciaRemocaoAvatarUsuarioServiceTest {
                 )));
 
         assertThatThrownBy(() -> service.materializar(
-                new MaterializarPendenciasRemocaoAvatarInternoApiRequest(
+                new MaterializarPendenciasRemocaoAvatarComando(
                         "11111111-1111-1111-1111-111111111111",
                         "THIMISU",
                         List.of(usuarioClienteId.toString())

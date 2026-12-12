@@ -1,8 +1,9 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaTokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
@@ -33,16 +34,16 @@ public class TokenDispositivoService {
     private static final Logger LOGGER = LoggerFactory.getLogger(TokenDispositivoService.class);
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
-    private final DispositivoProperties dispositivoProperties;
+    private final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc;
+    private final PoliticaTokenDispositivo dispositivoProperties;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Base64.Encoder base64Encoder = Base64.getUrlEncoder().withoutPadding();
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
-    public TokenDispositivoService(DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
-                                   DispositivoProperties dispositivoProperties,
+    public TokenDispositivoService(DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc,
+                                   PoliticaTokenDispositivo dispositivoProperties,
                                    Clock clock) {
         this.dispositivoCanonicoJdbc = Objects.requireNonNull(dispositivoCanonicoJdbc, "dispositivoCanonicoJdbc é obrigatório");
         this.dispositivoProperties = dispositivoProperties;
@@ -60,7 +61,7 @@ public class TokenDispositivoService {
         revogarTokensAtivos(usuarioSub, MotivoRevogacaoToken.NOVO_DISPOSITIVO_CONFIRMANDO);
 
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        OffsetDateTime expiraEm = agora.plusHours(dispositivoProperties.getToken().getValidadeHoras());
+        OffsetDateTime expiraEm = agora.plusHours(dispositivoProperties.validadeTokenHoras());
         String tokenClaro = gerarTokenClaro();
         String hash = gerarHashToken(tokenClaro);
 
@@ -71,8 +72,7 @@ public class TokenDispositivoService {
                 agora,
                 expiraEm);
 
-        LOGGER.info("Token de dispositivo emitido para usuarioSub={} registro={} fingerprint={}",
-                usuarioSub, registro.getId(), registro.getFingerprint());
+        LOGGER.info("Token de dispositivo emitido.");
 
         return new TokenEmitido(tokenClaro, entidade);
     }
@@ -81,7 +81,7 @@ public class TokenDispositivoService {
     public void revogarTokensAtivos(String usuarioSub, MotivoRevogacaoToken motivo) {
         OffsetDateTime agora = OffsetDateTime.now(clock);
         dispositivoCanonicoJdbc.revogarTokensAtivos(usuarioSub, motivo, agora);
-        LOGGER.info("Tokens de dispositivo ativos revogados. usuarioSub={} motivo={}", usuarioSub, motivo);
+        LOGGER.info("Tokens de dispositivo ativos revogados. motivo={}", motivo);
     }
 
     public Optional<TokenDispositivoCanonico> validarTokenAtivo(String usuarioSub, String tokenClaro) {
@@ -144,13 +144,13 @@ public class TokenDispositivoService {
     }
 
     private String gerarTokenClaro() {
-        byte[] buffer = new byte[dispositivoProperties.getToken().getTamanhoBytes()];
+        byte[] buffer = new byte[dispositivoProperties.tamanhoTokenBytes()];
         secureRandom.nextBytes(buffer);
         return base64Encoder.encodeToString(buffer);
     }
 
     private String gerarHashToken(String tokenClaro) {
-        String segredo = dispositivoProperties.getToken().getSegredoHmac();
+        String segredo = dispositivoProperties.segredoHmacToken();
         if (!StringUtils.hasText(segredo)) {
             throw new IllegalStateException("identidade.dispositivo.token.segredo-hmac deve ser configurado");
         }

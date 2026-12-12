@@ -1,6 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaCodigoDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import java.util.HashMap;
@@ -16,12 +16,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class CanalEnvioCodigoSms implements CanalEnvioCodigo {
 
-    private final DispositivoProperties properties;
+    private final PoliticaCodigoDispositivo properties;
     private final Map<String, FornecedorEnvioSms> fornecedores;
 
-    public CanalEnvioCodigoSms(DispositivoProperties properties, List<FornecedorEnvioSms> fornecedores) {
+    public CanalEnvioCodigoSms(
+            final PoliticaCodigoDispositivo properties,
+            final List<FornecedorEnvioSms> fornecedores) {
         this.properties = properties;
         this.fornecedores = construirMapaFornecedores(fornecedores);
+        if (properties.smsHabilitado() && !this.fornecedores.containsKey(properties.fornecedorSms())) {
+            throw new IllegalStateException("Fornecedor de SMS nao configurado: " + properties.fornecedorSms());
+        }
     }
 
     @Override
@@ -31,7 +36,7 @@ public class CanalEnvioCodigoSms implements CanalEnvioCodigo {
 
     @Override
     public void enviar(RegistroDispositivo registro, String destino, String codigo) {
-        String identificador = properties.getOnboarding().getSmsFornecedor();
+        String identificador = properties.fornecedorSms();
         FornecedorEnvioSms fornecedor = fornecedores.get(identificador);
         if (fornecedor == null) {
             throw new ResponseStatusException(

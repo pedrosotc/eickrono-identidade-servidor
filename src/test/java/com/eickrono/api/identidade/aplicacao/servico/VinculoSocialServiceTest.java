@@ -10,14 +10,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.excecao.ApiAutenticadaException;
+import com.eickrono.api.identidade.aplicacao.comando.AtualizarAvatarPreferidoComando;
+import com.eickrono.api.identidade.aplicacao.modelo.FormaSocialCanonica;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
+import com.eickrono.api.identidade.aplicacao.modelo.PreferenciaAvatarProjeto;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
-import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc.FormaSocialCanonica;
-import com.eickrono.api.identidade.apresentacao.dto.AtualizarAvatarPreferidoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.VinculoSocialDto;
-import com.eickrono.api.identidade.apresentacao.dto.VinculosSociaisDto;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculoSocialResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculosSociaisResultado;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AvatarSocialProjetoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.LocalizadorUsuarioFormaAcessoPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
 import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
@@ -44,7 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 class VinculoSocialServiceTest {
 
     @Mock
-    private LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
+    private LocalizadorUsuarioFormaAcessoPortaSaida localizadorUsuarioFormaAcesso;
     @Mock
     private AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
     @Mock
@@ -54,7 +56,7 @@ class VinculoSocialServiceTest {
     @Mock
     private ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
     @Mock
-    private AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc;
 
     private final Map<String, List<FormaSocialCanonica>> formasSociaisPorSub = new LinkedHashMap<>();
     private final Map<ChaveSocial, String> subPorFormaSocial = new LinkedHashMap<>();
@@ -78,11 +80,11 @@ class VinculoSocialServiceTest {
                         "teste@gmail.com",
                         "teste@gmail.com")));
 
-        VinculosSociaisDto resposta = vinculoSocialService.listar(jwt);
+        VinculosSociaisResultado resposta = vinculoSocialService.listar(jwt);
 
         assertThat(resposta.provedores()).hasSize(6);
         assertThat(resposta.provedores())
-                .extracting(VinculoSocialDto::provedor, VinculoSocialDto::vinculado)
+                .extracting(VinculoSocialResultado::provedor, VinculoSocialResultado::vinculado)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("google", true),
                         org.assertj.core.groups.Tuple.tuple("apple", false),
@@ -114,7 +116,7 @@ class VinculoSocialServiceTest {
                                 "linkedin-sub-55",
                                 "thiago-linkedin")));
 
-        VinculosSociaisDto resposta = vinculoSocialService.sincronizar(jwt, "google");
+        VinculosSociaisResultado resposta = vinculoSocialService.sincronizar(jwt, "google");
 
         assertThat(auditorias).hasSize(1);
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_SINCRONIZADO");
@@ -126,7 +128,7 @@ class VinculoSocialServiceTest {
                         org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.LINKEDIN, "linkedin-sub-55"));
 
         assertThat(resposta.provedores())
-                .extracting(VinculoSocialDto::provedor, VinculoSocialDto::vinculado)
+                .extracting(VinculoSocialResultado::provedor, VinculoSocialResultado::vinculado)
                 .contains(
                         org.assertj.core.groups.Tuple.tuple("google", true),
                         org.assertj.core.groups.Tuple.tuple("linkedin", true),
@@ -150,7 +152,7 @@ class VinculoSocialServiceTest {
         when(autenticacaoSessaoInternaServico.autenticar("teste@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new SessaoInternaAutenticada(true, "Bearer", "access", "refresh", 300L));
 
-        VinculosSociaisDto resposta = vinculoSocialService.remover(jwt, "google", "SenhaForte@123");
+        VinculosSociaisResultado resposta = vinculoSocialService.remover(jwt, "google", "SenhaForte@123");
 
         assertThat(clienteAdministracaoVinculosSociaisKeycloak.provedorRemovido("sub-123"))
                 .contains(ProvedorVinculoSocial.GOOGLE);
@@ -200,7 +202,7 @@ class VinculoSocialServiceTest {
                                 "apple-sub-1",
                                 "usuario@icloud.test")));
 
-        VinculosSociaisDto resposta = vinculoSocialService.remover(jwt, "google", "   ");
+        VinculosSociaisResultado resposta = vinculoSocialService.remover(jwt, "google", "   ");
 
         verifyNoInteractions(autenticacaoSessaoInternaServico);
         assertThat(clienteAdministracaoVinculosSociaisKeycloak.provedorRemovido("sub-123"))
@@ -277,7 +279,7 @@ class VinculoSocialServiceTest {
         }).when(clienteAdministracaoCadastroKeycloak)
                 .vincularIdentidadeFederada(eq("sub-123"), any(IdentidadeFederadaKeycloak.class));
 
-        VinculosSociaisDto resposta = vinculoSocialService.vincular(jwt, "google", "google-access-token");
+        VinculosSociaisResultado resposta = vinculoSocialService.vincular(jwt, "google", "google-access-token");
 
         assertThat(auditorias).hasSize(1);
         assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_VINCULADO");
@@ -286,50 +288,6 @@ class VinculoSocialServiceTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.GOOGLE, "google-sub-1"));
         assertThat(resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
-                .findFirst()
-                .orElseThrow()
-                .vinculado()).isTrue();
-    }
-
-    @Test
-    @DisplayName("vincular vínculo social confirmado: deve persistir vínculo enviado pelo app após login local")
-    void deveVincularRedeSocialConfirmadaPeloApp() throws Exception {
-        inicializarServico();
-        Jwt jwt = jwt("sub-123");
-        Mockito.doAnswer(invocation -> {
-            String subjectRemoto = invocation.getArgument(0, String.class);
-            IdentidadeFederadaKeycloak identidadeFederada =
-                    invocation.getArgument(1, IdentidadeFederadaKeycloak.class);
-            clienteAdministracaoVinculosSociaisKeycloak.definir(subjectRemoto, List.of(identidadeFederada));
-            return null;
-        }).when(clienteAdministracaoCadastroKeycloak)
-                .vincularIdentidadeFederada(eq("sub-123"), any(IdentidadeFederadaKeycloak.class));
-
-        VinculosSociaisDto resposta = vinculoSocialService.vincularConfirmado(
-                jwt,
-                "apple",
-                new VinculoSocialConfirmadoCadastro(
-                        "apple",
-                        "apple-sub-1",
-                        "pedroso_tc",
-                        "pedroso_tc@hotmail.com",
-                        "Pedro Teste",
-                        "https://cdn.eickrono.test/apple.png",
-                        true),
-                "eickrono-thimisu-app");
-
-        assertThat(auditorias).hasSize(1);
-        assertThat(auditorias.getFirst().getTipoEvento()).isEqualTo("VINCULO_SOCIAL_VINCULADO");
-        assertThat(formasSociaisPorSub.get("sub-123"))
-                .extracting(FormaSocialCanonica::provedor, FormaSocialCanonica::identificadorExterno)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(ProvedorVinculoSocial.APPLE, "apple-sub-1"));
-        verify(avatarSocialProjetoJdbc).definirAvatarSocial(
-                eq("sub-123"),
-                eq(1L),
-                eq(ProvedorVinculoSocial.APPLE),
-                any());
-        assertThat(resposta.provedores().stream()
-                .filter(item -> item.provedor().equals("apple"))
                 .findFirst()
                 .orElseThrow()
                 .vinculado()).isTrue();
@@ -392,14 +350,14 @@ class VinculoSocialServiceTest {
                 "https://cdn.eickrono.test/google.png",
                 OffsetDateTime.parse("2024-05-03T10:00:00Z"));
         when(avatarSocialProjetoJdbc.buscarPreferencia("sub-123", 1L))
-                .thenReturn(new AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto(
+                .thenReturn(new PreferenciaAvatarProjeto(
                         "SOCIAL",
                         "https://cdn.eickrono.test/google.png",
                         "GOOGLE"));
 
-        VinculosSociaisDto resposta = vinculoSocialService.atualizarAvatarPreferido(
+        VinculosSociaisResultado resposta = vinculoSocialService.atualizarAvatarPreferido(
                 jwt,
-                new AtualizarAvatarPreferidoApiRequest("eickrono-thimisu-app", "SOCIAL", "google", null));
+                new AtualizarAvatarPreferidoComando("eickrono-thimisu-app", "SOCIAL", "google", null));
 
         verify(avatarSocialProjetoJdbc).definirAvatarSocial(
                 eq("sub-123"),
@@ -408,7 +366,7 @@ class VinculoSocialServiceTest {
                 any());
         assertThat(resposta.avatarPreferidoOrigem()).isEqualTo("SOCIAL");
         assertThat(resposta.avatarPreferidoUrl()).isEqualTo("https://cdn.eickrono.test/google.png");
-        VinculoSocialDto google = resposta.provedores().stream()
+        VinculoSocialResultado google = resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
                 .findFirst()
                 .orElseThrow();
@@ -431,12 +389,12 @@ class VinculoSocialServiceTest {
                         "Pessoa Google",
                         null)));
 
-        VinculosSociaisDto resposta = vinculoSocialService.sincronizar(
+        VinculosSociaisResultado resposta = vinculoSocialService.sincronizar(
                 jwt,
                 "google",
                 "eickrono-thimisu-app");
 
-        VinculoSocialDto google = resposta.provedores().stream()
+        VinculoSocialResultado google = resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("google"))
                 .findFirst()
                 .orElseThrow();
@@ -464,12 +422,12 @@ class VinculoSocialServiceTest {
                         "Pessoa Apple",
                         "   ")));
 
-        VinculosSociaisDto resposta = vinculoSocialService.sincronizar(
+        VinculosSociaisResultado resposta = vinculoSocialService.sincronizar(
                 jwt,
                 "apple",
                 "eickrono-thimisu-app");
 
-        VinculoSocialDto apple = resposta.provedores().stream()
+        VinculoSocialResultado apple = resposta.provedores().stream()
                 .filter(item -> item.provedor().equals("apple"))
                 .findFirst()
                 .orElseThrow();
@@ -497,7 +455,7 @@ class VinculoSocialServiceTest {
 
         assertThatThrownBy(() -> vinculoSocialService.atualizarAvatarPreferido(
                 jwt,
-                new AtualizarAvatarPreferidoApiRequest("eickrono-thimisu-app", "SOCIAL", "google", null)))
+                new AtualizarAvatarPreferidoComando("eickrono-thimisu-app", "SOCIAL", "google", null)))
                 .isInstanceOf(ApiAutenticadaException.class)
                 .extracting("codigo")
                 .isEqualTo("avatar_social_indisponivel");
@@ -517,7 +475,7 @@ class VinculoSocialServiceTest {
 
         assertThatThrownBy(() -> vinculoSocialService.atualizarAvatarPreferido(
                 jwt,
-                new AtualizarAvatarPreferidoApiRequest("eickrono-thimisu-app", "SOCIAL", "apple", null)))
+                new AtualizarAvatarPreferidoComando("eickrono-thimisu-app", "SOCIAL", "apple", null)))
                 .isInstanceOf(ApiAutenticadaException.class)
                 .extracting("codigo")
                 .isEqualTo("avatar_social_indisponivel");
@@ -556,7 +514,7 @@ class VinculoSocialServiceTest {
             return null;
         }).when(avatarSocialProjetoJdbc).sincronizarFormasAcessoSociais(any(), any(), any(), any(), any());
         Mockito.lenient().when(avatarSocialProjetoJdbc.buscarPreferencia(any(), any()))
-                .thenReturn(AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto.vazia());
+                .thenReturn(PreferenciaAvatarProjeto.vazia());
         Mockito.lenient().when(resolvedorProjetoFluxoPublico.resolverAtivo(any()))
                 .thenReturn(new ProjetoFluxoPublicoResolvido(
                         1L,

@@ -11,13 +11,7 @@ public class CanalEnvioCodigoCadastroEmailLog implements CanalEnvioCodigoCadastr
 
     @Override
     public void enviar(final CadastroConta cadastroConta, final String codigo) {
-        CadastroConta cadastro = Objects.requireNonNull(cadastroConta, "cadastroConta é obrigatório");
-        LOGGER.info(
-                "Enviando código de confirmação de cadastro para {} (cadastroId={}, sistema={}) - código={}",
-                cadastro.getEmailPrincipal(),
-                cadastro.getCadastroId(),
-                cadastro.getSistemaSolicitante(),
-                codigo
-        );
+        Objects.requireNonNull(cadastroConta, "cadastroConta é obrigatório");
+        LOGGER.info("Entrega de código de cadastro simulada pelo provedor de log; valor omitido.");
     }
 }

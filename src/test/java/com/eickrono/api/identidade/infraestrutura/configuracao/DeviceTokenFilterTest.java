@@ -17,7 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import com.eickrono.api.identidade.aplicacao.servico.DispositivoCanonicoJdbc;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
 import com.eickrono.api.identidade.aplicacao.servico.ResultadoValidacaoTokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.servico.StatusValidacaoTokenDispositivo;
 
@@ -140,7 +140,7 @@ class DeviceTokenFilterTest {
         private Optional<String> ultimoUsuario = Optional.empty();
 
         TokenDispositivoServiceStub() {
-            super(mock(DispositivoCanonicoJdbc.class),
+            super(mock(DispositivoCanonicoPortaSaida.class),
                     new com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties(),
                     Clock.systemUTC());
         }

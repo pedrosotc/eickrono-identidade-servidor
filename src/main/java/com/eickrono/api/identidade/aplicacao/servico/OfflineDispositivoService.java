@@ -10,12 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaOperacaoOfflineDispositivo;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
-import com.eickrono.api.identidade.apresentacao.dto.EventoOfflineDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
-import com.eickrono.api.identidade.apresentacao.dto.RegistrarEventosOfflineRequest;
+import com.eickrono.api.identidade.aplicacao.comando.EventoOfflineDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.RegistrarEventosOfflineComando;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.resultado.PoliticaOfflineDispositivoResultado;
 
 import jakarta.transaction.Transactional;
 
@@ -25,20 +26,30 @@ import jakarta.transaction.Transactional;
 @Service
 public class OfflineDispositivoService {
 
-    private final DispositivoProperties dispositivoProperties;
+    private final PoliticaOperacaoOfflineDispositivo politicaOperacaoOffline;
     private final TokenDispositivoService tokenDispositivoService;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
-    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
+    private final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc;
     private final AuditoriaService auditoriaService;
     private final Clock clock;
 
-    public OfflineDispositivoService(DispositivoProperties dispositivoProperties,
+    /**
+     * Cria o serviço de modo offline com política e dependências do caso de uso.
+     *
+     * @param politicaOperacaoOffline regras puras aplicadas ao uso offline.
+     * @param tokenDispositivoService serviço que valida o token apresentado.
+     * @param dispositivoIdentidadeService serviço que localiza o dispositivo.
+     * @param dispositivoCanonicoJdbc porta de persistência dos eventos.
+     * @param auditoriaService serviço que registra a auditoria da reconciliação.
+     * @param clock fonte de tempo usada no registro dos eventos.
+     */
+    public OfflineDispositivoService(PoliticaOperacaoOfflineDispositivo politicaOperacaoOffline,
                                      TokenDispositivoService tokenDispositivoService,
                                      DispositivoIdentidadeService dispositivoIdentidadeService,
-                                     DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
+                                     DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc,
                                      AuditoriaService auditoriaService,
                                      Clock clock) {
-        this.dispositivoProperties = dispositivoProperties;
+        this.politicaOperacaoOffline = politicaOperacaoOffline;
         this.tokenDispositivoService = tokenDispositivoService;
         this.dispositivoIdentidadeService = dispositivoIdentidadeService;
         this.dispositivoCanonicoJdbc = dispositivoCanonicoJdbc;
@@ -46,33 +57,46 @@ public class OfflineDispositivoService {
         this.clock = clock;
     }
 
-    public PoliticaOfflineDispositivoResponse obterPolitica() {
-        DispositivoProperties.Offline offline = dispositivoProperties.getOffline();
+    /**
+     * Calcula a política offline vigente a partir da configuração do sistema.
+     *
+     * @return resultado de aplicação com permissões, prazo e bloqueios atuais.
+     */
+    public PoliticaOfflineDispositivoResultado obterPolitica() {
         List<String> condicoes = new ArrayList<>();
-        if (offline.isBloquearQuandoTokenRevogado()) {
+        if (politicaOperacaoOffline.bloquearQuandoTokenRevogado()) {
             condicoes.add("TOKEN_REVOGADO");
         }
-        if (offline.isBloquearQuandoTokenExpirado()) {
+        if (politicaOperacaoOffline.bloquearQuandoTokenExpirado()) {
             condicoes.add("TOKEN_EXPIRADO");
         }
-        if (offline.isBloquearQuandoDispositivoSemConfianca()) {
+        if (politicaOperacaoOffline.bloquearQuandoDispositivoSemConfianca()) {
             condicoes.add("DISPOSITIVO_SEM_CONFIANCA");
         }
-        return new PoliticaOfflineDispositivoResponse(
-                offline.isPermitido(),
-                offline.getTempoMaximoMinutos(),
-                offline.isExigeReconciliacao(),
+        return new PoliticaOfflineDispositivoResultado(
+                politicaOperacaoOffline.permitido(),
+                politicaOperacaoOffline.tempoMaximoMinutos(),
+                politicaOperacaoOffline.exigeReconciliacao(),
                 List.copyOf(condicoes));
     }
 
     @Transactional
+    /**
+     * Valida e reconcilia eventos produzidos enquanto o dispositivo esteve offline.
+     *
+     * @param usuarioSub identificador remoto do usuário autenticado.
+     * @param tokenDispositivo token claro apresentado pelo dispositivo.
+     * @param comando eventos convertidos pelo adaptador de entrada.
+     * @throws ResponseStatusException quando os dados, o token ou o dispositivo
+     *     não permitem a reconciliação.
+     */
     public void registrarEventosOffline(String usuarioSub,
                                         String tokenDispositivo,
-                                        RegistrarEventosOfflineRequest request) {
+                                        RegistrarEventosOfflineComando comando) {
         Objects.requireNonNull(usuarioSub, "usuarioSub é obrigatório");
         Objects.requireNonNull(tokenDispositivo, "tokenDispositivo é obrigatório");
 
-        List<EventoOfflineDispositivoRequest> eventos = Objects.requireNonNull(request, "request é obrigatório").eventos();
+        List<EventoOfflineDispositivoComando> eventos = Objects.requireNonNull(comando, "comando é obrigatório").eventos();
         if (eventos == null || eventos.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nenhum evento offline informado");
         }
@@ -82,12 +106,12 @@ public class OfflineDispositivoService {
                         "Token de dispositivo inválido para reconciliação offline"));
         DispositivoCanonico dispositivo = dispositivoIdentidadeService.garantirDispositivoParaToken(token);
 
-        if (!dispositivo.estaConfiavel() && dispositivoProperties.getOffline().isBloquearQuandoDispositivoSemConfianca()) {
+        if (!dispositivo.estaConfiavel() && politicaOperacaoOffline.bloquearQuandoDispositivoSemConfianca()) {
             throw new ResponseStatusException(HttpStatus.LOCKED, "Dispositivo sem confiança para reconciliação offline");
         }
 
         OffsetDateTime registradoEm = OffsetDateTime.now(clock);
-        for (EventoOfflineDispositivoRequest eventoRequest : eventos) {
+        for (EventoOfflineDispositivoComando eventoRequest : eventos) {
             if (eventoRequest == null || eventoRequest.tipoEvento() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Evento offline inválido");
             }

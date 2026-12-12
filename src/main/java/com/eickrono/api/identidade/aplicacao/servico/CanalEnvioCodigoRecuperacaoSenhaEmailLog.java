@@ -11,12 +11,7 @@ public class CanalEnvioCodigoRecuperacaoSenhaEmailLog implements CanalEnvioCodig
 
     @Override
     public void enviar(final RecuperacaoSenha recuperacaoSenha, final String codigo) {
-        RecuperacaoSenha recuperacao = Objects.requireNonNull(recuperacaoSenha, "recuperacaoSenha é obrigatória");
-        LOGGER.info(
-                "Enviando código de recuperação de senha para {} (fluxoId={}) - código={}",
-                recuperacao.getEmailPrincipal(),
-                recuperacao.getFluxoId(),
-                codigo
-        );
+        Objects.requireNonNull(recuperacaoSenha, "recuperacaoSenha é obrigatória");
+        LOGGER.info("Entrega de código de recuperação simulada pelo provedor de log; valor omitido.");
     }
 }

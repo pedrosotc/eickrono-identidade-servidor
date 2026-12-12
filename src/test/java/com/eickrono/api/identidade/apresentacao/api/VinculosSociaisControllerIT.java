@@ -15,6 +15,7 @@ import com.eickrono.api.identidade.AplicacaoApiIdentidade;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
 import com.eickrono.api.identidade.aplicacao.servico.AutenticacaoSessaoInternaServico;
+import com.eickrono.api.identidade.aplicacao.servico.ValidadorCredencialSocialNativa;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
 import com.eickrono.api.identidade.support.ClienteAdministracaoCadastroKeycloakStubConfiguration;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
@@ -71,6 +72,9 @@ class VinculosSociaisControllerIT {
 
     @MockBean
     private AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
+
+    @MockBean
+    private ValidadorCredencialSocialNativa validadorCredencialSocialNativa;
 
     @MockBean
     private JwtDecoder jwtDecoder;
@@ -254,18 +258,24 @@ class VinculosSociaisControllerIT {
                         "google-sub-1",
                         "teste@gmail.com")));
 
-        mockMvc.perform(post(ENDPOINT + "/google")
+        mockMvc.perform(post("/api/conta/redes-sociais/google")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "tokenExterno": "google-access-token"
+                                  "tokenExterno": "google-access-token",
+                                  "aplicacaoId": "eickrono-thimisu-app",
+                                  "nomeExibicaoExterno": "Pessoa Google",
+                                  "urlAvatarExterno": "https://cdn.eickrono.test/google.png",
+                                  "avatarPreferido": true
                                 }
                                 """)
                         .with(jwtEscopo("vinculos:escrever")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provedores[0].provedor").value("google"))
                 .andExpect(jsonPath("$.provedores[0].vinculado").value(true))
-                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("g***1"));
+                .andExpect(jsonPath("$.provedores[0].identificadorMascarado").value("g***1"))
+                .andExpect(jsonPath("$.avatarPreferidoOrigem").value("SOCIAL"))
+                .andExpect(jsonPath("$.avatarPreferidoUrl").value("https://cdn.eickrono.test/google.png"));
 
         assertThat(formasSociaisAtivas())
                 .extracting(FormaSocialPersistida::provedor, FormaSocialPersistida::identificador)
@@ -273,32 +283,18 @@ class VinculosSociaisControllerIT {
     }
 
     @Test
-    void deveVincularRedeSocialConfirmadaPeloAliasDaContaUsadoPeloApp() throws Exception {
+    void deveRejeitarVinculoPeloAliasDaContaSemTokenExterno() throws Exception {
         mockMvc.perform(post("/api/conta/redes-sociais/apple")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "aplicacaoId": "eickrono-thimisu-app",
-                                  "identificadorExterno": "apple-sub-1",
-                                  "nomeUsuarioExterno": "pedroso_tc",
-                                  "email": "pedroso_tc@hotmail.com",
-                                  "nomeCompleto": "Pedro Teste",
-                                  "urlAvatarExterno": "https://cdn.eickrono.test/apple.png",
-                                  "avatarPreferido": true
+                                  "aplicacaoId": "eickrono-thimisu-app"
                                 }
                                 """)
                         .with(jwtEscopo("vinculos:escrever")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.provedores[1].provedor").value("apple"))
-                .andExpect(jsonPath("$.provedores[1].vinculado").value(true))
-                .andExpect(jsonPath("$.provedores[1].identificadorMascarado").value("a***1"))
-                .andExpect(jsonPath("$.provedores[1].urlAvatarExterno")
-                        .value("https://cdn.eickrono.test/apple.png"))
-                .andExpect(jsonPath("$.provedores[1].avatarPrincipalNoProjeto").value(true));
+                .andExpect(status().isBadRequest());
 
-        assertThat(formasSociaisAtivas())
-                .extracting(FormaSocialPersistida::provedor, FormaSocialPersistida::identificador)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("APPLE", "apple-sub-1"));
+        assertThat(formasSociaisAtivas()).isEmpty();
     }
 
     @Test

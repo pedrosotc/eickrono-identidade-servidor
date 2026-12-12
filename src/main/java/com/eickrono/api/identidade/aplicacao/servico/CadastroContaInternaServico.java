@@ -8,14 +8,20 @@ import com.eickrono.api.identidade.aplicacao.modelo.CadastroKeycloakProvisionado
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroInternoRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroPublicoRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaCodigoDispositivo;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.ProvisionamentoPerfilSistemaRealizado;
 import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AvatarSocialProjetoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroAvatarConfirmadoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroVinculoSocialConfirmadoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.ConfirmadorPessoaCanonicaCadastroPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
@@ -26,7 +32,6 @@ import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
 import com.eickrono.api.identidade.dominio.repositorio.CadastroContaRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.ConviteOrganizacionalRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -68,16 +73,16 @@ public class CadastroContaInternaServico {
     private final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail;
     private final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone;
     private final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail;
-    private final DispositivoProperties dispositivoProperties;
+    private final PoliticaCodigoDispositivo dispositivoProperties;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp;
     private final AuditoriaService auditoriaService;
     private final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico;
     private final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
-    private final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc;
-    private final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc;
-    private final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
-    private final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro;
+    private final CadastroVinculoSocialConfirmadoPortaSaida cadastroVinculoSocialConfirmadoJdbc;
+    private final CadastroAvatarConfirmadoPortaSaida cadastroAvatarConfirmadoJdbc;
+    private final AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc;
+    private final ConfirmadorPessoaCanonicaCadastroPortaSaida confirmadorPessoaCanonicaCadastro;
     private final boolean tolerarFalhaDisponibilidadeCentralUsuario;
     private final HexFormat hexFormat = HexFormat.of();
 
@@ -89,19 +94,19 @@ public class CadastroContaInternaServico {
                                        final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
                                        final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
                                        final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
+                                       final ConfirmadorPessoaCanonicaCadastroPortaSaida confirmadorPessoaCanonicaCadastro,
                                        final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
                                        final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
                                        final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                       final DispositivoProperties dispositivoProperties,
+                                       final PoliticaCodigoDispositivo dispositivoProperties,
                                        final Clock clock,
-                                       final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
+                                       final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp,
                                        final AuditoriaService auditoriaService,
                                        final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
                                        final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
-                                       final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc,
-                                       final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc,
-                                       final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc,
+                                       final CadastroVinculoSocialConfirmadoPortaSaida cadastroVinculoSocialConfirmadoJdbc,
+                                       final CadastroAvatarConfirmadoPortaSaida cadastroAvatarConfirmadoJdbc,
+                                       final AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc,
                                        @Value("${identidade.cadastro.tolerar-falha-disponibilidade-central:false}")
                                        final boolean tolerarFalhaDisponibilidadeCentralUsuario) {
         this(
@@ -118,7 +123,7 @@ public class CadastroContaInternaServico {
                 canalNotificacaoTentativaCadastroEmail,
                 dispositivoProperties,
                 clock,
-                sincronizacaoModeloMultiappService,
+                sincronizacaoModeloMultiapp,
                 auditoriaService,
                 resolvedorContextoFluxoPublico,
                 resolvedorProjetoFluxoPublico,
@@ -137,13 +142,13 @@ public class CadastroContaInternaServico {
                                        final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
                                        final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
                                        final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                       final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
+                                       final ConfirmadorPessoaCanonicaCadastroPortaSaida confirmadorPessoaCanonicaCadastro,
                                        final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
                                        final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
                                        final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                       final DispositivoProperties dispositivoProperties,
+                                       final PoliticaCodigoDispositivo dispositivoProperties,
                                        final Clock clock,
-                                       final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
+                                       final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp,
                                        final AuditoriaService auditoriaService,
                                        final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
                                        final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico) {
@@ -161,7 +166,7 @@ public class CadastroContaInternaServico {
                 canalNotificacaoTentativaCadastroEmail,
                 dispositivoProperties,
                 clock,
-                sincronizacaoModeloMultiappService,
+                sincronizacaoModeloMultiapp,
                 auditoriaService,
                 resolvedorContextoFluxoPublico,
                 resolvedorProjetoFluxoPublico,
@@ -180,19 +185,19 @@ public class CadastroContaInternaServico {
                                 final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
                                 final ProvisionadorPerfilSistemaServico provisionadorPerfilSistemaServico,
                                 final ConsultadorDisponibilidadeUsuarioSistemaServico consultadorDisponibilidadeUsuarioSistemaServico,
-                                final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
+                                final ConfirmadorPessoaCanonicaCadastroPortaSaida confirmadorPessoaCanonicaCadastro,
                                 final CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail,
                                 final CanalEnvioCodigoCadastroTelefone canalEnvioCodigoCadastroTelefone,
                                 final CanalNotificacaoTentativaCadastroEmail canalNotificacaoTentativaCadastroEmail,
-                                final DispositivoProperties dispositivoProperties,
+                                final PoliticaCodigoDispositivo dispositivoProperties,
                                 final Clock clock,
-                                final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
+                                final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp,
                                 final AuditoriaService auditoriaService,
                                 final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
                                 final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
-                                final CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc,
-                                final CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc,
-                                final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc,
+                                final CadastroVinculoSocialConfirmadoPortaSaida cadastroVinculoSocialConfirmadoJdbc,
+                                final CadastroAvatarConfirmadoPortaSaida cadastroAvatarConfirmadoJdbc,
+                                final AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc,
                                 final boolean tolerarFalhaDisponibilidadeCentralUsuario,
                                 final boolean exigirProvisionadorPerfil) {
         this.cadastroContaRepositorio = Objects.requireNonNull(cadastroContaRepositorio, "cadastroContaRepositorio é obrigatório");
@@ -221,7 +226,7 @@ public class CadastroContaInternaServico {
                 canalNotificacaoTentativaCadastroEmail, "canalNotificacaoTentativaCadastroEmail é obrigatório");
         this.dispositivoProperties = Objects.requireNonNull(dispositivoProperties, "dispositivoProperties é obrigatório");
         this.clock = Objects.requireNonNull(clock, "clock é obrigatório");
-        this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
+        this.sincronizacaoModeloMultiapp = sincronizacaoModeloMultiapp;
         this.auditoriaService = auditoriaService;
         this.resolvedorContextoFluxoPublico = Objects.requireNonNull(
                 resolvedorContextoFluxoPublico, "resolvedorContextoFluxoPublico e obrigatorio");
@@ -763,13 +768,21 @@ public class CadastroContaInternaServico {
                     "A conta ainda precisa validar os contatos antes de definir uma nova senha."
             );
         }
-        String senhaNormalizada = obrigatorio(senhaPura, "senhaPura");
-        String confirmacaoNormalizada = obrigatorio(confirmacaoSenha, "confirmacaoSenha");
-        if (!Objects.equals(senhaNormalizada, confirmacaoNormalizada)) {
+        String senha = RecuperacaoSenhaService.exigirSenhaObrigatoria(senhaPura, "senhaPura");
+        String confirmacao = RecuperacaoSenhaService.exigirSenhaObrigatoria(confirmacaoSenha, "confirmacaoSenha");
+        if (!Objects.equals(senha, confirmacao)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A confirmação de senha não confere.");
         }
-        RecuperacaoSenhaService.validarPoliticaSenha(senhaNormalizada);
-        clienteAdministracaoCadastroKeycloak.redefinirSenha(cadastroConta.getSubjectRemoto(), senhaNormalizada);
+        RecuperacaoSenhaService.validarPoliticaSenha(senha);
+        clienteAdministracaoCadastroKeycloak.redefinirSenha(cadastroConta.getSubjectRemoto(), senha);
+        try {
+            clienteAdministracaoCadastroKeycloak.encerrarSessoesUsuario(cadastroConta.getSubjectRemoto());
+        } catch (RuntimeException exception) {
+            LOGGER.warn(
+                    "Falha ao encerrar sessoes remotas apos redefinicao de senha. tipoErro={}",
+                    exception.getClass().getSimpleName()
+            );
+        }
     }
 
     public StatusCadastroPublico consultarStatusCadastroPublico(final UUID cadastroId) {
@@ -790,7 +803,7 @@ public class CadastroContaInternaServico {
         if (cadastroConta.emailJaConfirmado()) {
             return;
         }
-        if (cadastroConta.ultrapassouReenviosEmail(dispositivoProperties.getCodigo().getReenviosMaximos())) {
+        if (cadastroConta.ultrapassouReenviosEmail(dispositivoProperties.reenviosMaximosCodigo())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "O limite de reenvios foi atingido.");
         }
 
@@ -799,7 +812,7 @@ public class CadastroContaInternaServico {
         cadastroConta.atualizarCodigoEmail(
                 hashCodigoEmail(codigoClaro, cadastroConta.getEmailPrincipal(), cadastroConta.getSubjectRemoto()),
                 agora,
-                agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                 agora
         );
         sincronizarCadastroSeConfigurado(cadastroConta);
@@ -841,7 +854,7 @@ public class CadastroContaInternaServico {
                         cadastroConta.getSubjectRemoto()
                 ),
                 agora,
-                agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                 agora
         );
         sincronizarCadastroSeConfigurado(cadastroConta);
@@ -869,10 +882,8 @@ public class CadastroContaInternaServico {
                 removidos += 1;
             } catch (RuntimeException ex) {
                 LOGGER.warn(
-                        "Falha ao expurgar cadastro pendente expirado cadastroId={} subjectRemoto={}",
-                        cadastroConta.getCadastroId(),
-                        cadastroConta.getSubjectRemoto(),
-                        ex
+                        "Falha ao expurgar cadastro pendente expirado. tipoErro={}",
+                        ex.getClass().getSimpleName()
                 );
             }
         }
@@ -1007,9 +1018,7 @@ public class CadastroContaInternaServico {
         }
         cadastroVinculoSocialConfirmadoJdbc.consumir(cadastroConta.getCadastroId(), agora);
         LOGGER.info(
-                "qa_vinculo_social_cadastro_confirmado_vinculado cadastroId={} subjectRemoto={} vinculos={}",
-                cadastroConta.getCadastroId(),
-                mascararIdentificador(cadastroConta.getSubjectRemoto()),
+                "qa_vinculo_social_cadastro_confirmado_vinculado vinculos={}",
                 identidades.size()
         );
     }
@@ -1040,24 +1049,6 @@ public class CadastroContaInternaServico {
         );
     }
 
-    private static String mascararIdentificador(final String identificador) {
-        if (identificador == null || identificador.isBlank()) {
-            return null;
-        }
-        String valor = identificador.trim();
-        int indiceArroba = valor.indexOf('@');
-        if (indiceArroba > 0) {
-            return valor.substring(0, 1) + "***" + valor.substring(indiceArroba);
-        }
-        if (valor.length() == 1) {
-            return "*";
-        }
-        if (valor.length() == 2) {
-            return valor.substring(0, 1) + "*";
-        }
-        return valor.substring(0, 1) + "***" + valor.substring(valor.length() - 1);
-    }
-
     private CadastroInternoRealizado cadastrarCompleto(final TipoPessoaCadastro tipoPessoa,
                                                        final String nomeCompleto,
                                                        final String nomeFantasia,
@@ -1084,8 +1075,8 @@ public class CadastroContaInternaServico {
                 telefoneNormalizado == null
                         ? null
                         : Objects.requireNonNullElse(tipoValidacaoTelefone, CanalValidacaoTelefoneCadastro.SMS);
-        String senhaNormalizada = obrigatorio(senhaPura, "senhaPura");
-        RecuperacaoSenhaService.validarPoliticaSenha(senhaNormalizada);
+        String senha = RecuperacaoSenhaService.exigirSenhaObrigatoria(senhaPura, "senhaPura");
+        RecuperacaoSenhaService.validarPoliticaSenha(senha);
         String sistemaNormalizado = obrigatorio(sistemaSolicitante, "sistemaSolicitante");
         String usuarioNormalizado = normalizarUsuarioOpcional(usuario);
         String nomeFantasiaNormalizado = normalizarOpcional(nomeFantasia);
@@ -1117,7 +1108,7 @@ public class CadastroContaInternaServico {
                     nomeNormalizado,
                     usuarioAutenticacao,
                     emailNormalizado,
-                    senhaNormalizada
+                    senha
             );
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() == HttpStatus.CONFLICT) {
@@ -1149,7 +1140,7 @@ public class CadastroContaInternaServico {
                 tipoValidacaoTelefoneNormalizado,
                 hashCodigoEmail(codigoClaro, emailNormalizado, cadastroKeycloak.subjectRemoto()),
                 agora,
-                agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                 sistemaNormalizado,
                 ipSolicitante,
                 userAgentSolicitante,
@@ -1161,7 +1152,7 @@ public class CadastroContaInternaServico {
             cadastroConta.definirCodigoTelefone(
                     hashCodigoTelefone(codigoTelefoneClaro, telefoneNormalizado, cadastroKeycloak.subjectRemoto()),
                     agora,
-                    agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                    agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                     agora
             );
         }
@@ -1191,10 +1182,8 @@ public class CadastroContaInternaServico {
                 removerCadastroPendente(cadastroConta);
             } catch (RuntimeException cleanupException) {
                 LOGGER.warn(
-                        "Falha ao reverter cadastro pendente apos erro de social/avatar cadastroId={} subjectRemoto={}",
-                        cadastroConta.getCadastroId(),
-                        cadastroConta.getSubjectRemoto(),
-                        cleanupException
+                        "Falha ao reverter cadastro pendente apos erro de social/avatar. tipoErro={}",
+                        cleanupException.getClass().getSimpleName()
                 );
             }
             throw ex;
@@ -1206,10 +1195,8 @@ public class CadastroContaInternaServico {
                 removerCadastroPendente(cadastroConta);
             } catch (RuntimeException cleanupException) {
                 LOGGER.warn(
-                        "Falha ao reverter cadastro pendente apos erro de envio cadastroId={} subjectRemoto={}",
-                        cadastroConta.getCadastroId(),
-                        cadastroConta.getSubjectRemoto(),
-                        cleanupException
+                        "Falha ao reverter cadastro pendente apos erro de envio. tipoErro={}",
+                        cleanupException.getClass().getSimpleName()
                 );
             }
             throw traduzirFalhaEnvioCodigoCadastro(cadastroConta, ex);
@@ -1250,7 +1237,7 @@ public class CadastroContaInternaServico {
         if (cadastroConta.codigoEmailExpirado(agora)) {
             throw new ResponseStatusException(HttpStatus.GONE, "O código de confirmação do cadastro expirou.");
         }
-        if (cadastroConta.getTentativasConfirmacaoEmail() >= dispositivoProperties.getCodigo().getTentativasMaximas()) {
+        if (cadastroConta.getTentativasConfirmacaoEmail() >= dispositivoProperties.tentativasMaximasCodigo()) {
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
                     "O limite de tentativas de confirmação foi atingido."
@@ -1425,11 +1412,7 @@ public class CadastroContaInternaServico {
             return false;
         }
         if (tolerarFalhaDisponibilidadeCentralUsuario) {
-            LOGGER.warn(
-                    "cadastro_publico_disponibilidade_central_tolerada usuario={} sistemaSolicitante={}",
-                    usuarioNormalizado,
-                    sistemaSolicitante
-            );
+            LOGGER.warn("cadastro_publico_disponibilidade_central_tolerada");
             return true;
         }
         return consultadorDisponibilidadeUsuarioSistemaServico == null
@@ -1444,33 +1427,17 @@ public class CadastroContaInternaServico {
         if (cadastroExistente.isPresent()) {
             CadastroConta cadastro = cadastroExistente.get();
             LOGGER.warn(
-                    "cadastro_publico_email_indisponivel_origem=cadastro_local email={} cadastroId={} status={} "
-                            + "usuario={} sistemaSolicitante={} emailConfirmado={} criadoEm={} atualizadoEm={} "
-                            + "clienteContextoClasse={}",
-                    mascararIdentificador(emailNormalizado),
-                    cadastro.getCadastroId(),
+                    "cadastro_publico_email_indisponivel_origem=cadastro_local status={} emailConfirmado={}",
                     cadastro.getStatus(),
-                    cadastro.getUsuario(),
-                    cadastro.getSistemaSolicitante(),
-                    cadastro.getEmailConfirmadoEm() != null,
-                    cadastro.getCriadoEm(),
-                    cadastro.getAtualizadoEm(),
-                    clienteContextoPessoaPerfilSistema.getClass().getName()
+                    cadastro.getEmailConfirmadoEm() != null
             );
             throw criarErroEmailIndisponivel();
         }
         clienteContextoPessoaPerfilSistema.buscarPorEmail(emailNormalizado)
                 .ifPresent(contexto -> {
                     LOGGER.warn(
-                            "cadastro_publico_email_indisponivel_origem=contexto_perfil email={} pessoaId={} sub={} "
-                                    + "usuario={} perfilSistemaId={} statusPerfilSistema={} clienteContextoClasse={}",
-                            mascararIdentificador(emailNormalizado),
-                            contexto.pessoaId(),
-                            mascararIdentificador(contexto.sub()),
-                            contexto.usuario(),
-                            contexto.perfilSistemaId(),
-                            contexto.statusPerfilSistema(),
-                            clienteContextoPessoaPerfilSistema.getClass().getName()
+                            "cadastro_publico_email_indisponivel_origem=contexto_perfil statusPerfilSistema={}",
+                            contexto.statusPerfilSistema()
                     );
                     notificarTentativaCadastroContaExistente(emailNormalizado);
                     throw criarErroEmailIndisponivel();
@@ -1532,19 +1499,17 @@ public class CadastroContaInternaServico {
         try {
             canalNotificacaoTentativaCadastroEmail.notificar(emailNormalizado);
         } catch (RuntimeException ex) {
-            LOGGER.warn("Falha ao enviar o aviso de tentativa de cadastro para {}", emailNormalizado, ex);
+            LOGGER.warn("Falha ao enviar o aviso de tentativa de cadastro. tipoErro={}",
+                    ex.getClass().getSimpleName());
         }
     }
 
     private FluxoPublicoException traduzirFalhaEnvioCodigoCadastro(final CadastroConta cadastroConta,
                                                                    final EntregaEmailException excecao) {
         LOGGER.warn(
-                "cadastro_publico_envio_email_falhou codigo={} cadastroId={} subjectRemoto={} sistema={}",
+                "cadastro_publico_envio_email_falhou codigo={} tipoErro={}",
                 excecao.getCodigo(),
-                cadastroConta.getCadastroId(),
-                cadastroConta.getSubjectRemoto(),
-                cadastroConta.getSistemaSolicitante(),
-                excecao
+                excecao.getClass().getSimpleName()
         );
         if (auditoriaService != null) {
             auditoriaService.registrarEvento(
@@ -1588,8 +1553,8 @@ public class CadastroContaInternaServico {
     }
 
     private String gerarCodigoNumerico() {
-        int limite = (int) Math.pow(10, dispositivoProperties.getCodigo().getTamanho());
-        String formato = "%0" + dispositivoProperties.getCodigo().getTamanho() + "d";
+        int limite = (int) Math.pow(10, dispositivoProperties.tamanhoCodigo());
+        String formato = "%0" + dispositivoProperties.tamanhoCodigo() + "d";
         return formato.formatted(SECURE_RANDOM.nextInt(limite));
     }
 
@@ -1603,7 +1568,7 @@ public class CadastroContaInternaServico {
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
             mac.init(new SecretKeySpec(
-                    dispositivoProperties.getCodigo().getSegredoHmac().getBytes(StandardCharsets.UTF_8),
+                    dispositivoProperties.segredoHmacCodigo().getBytes(StandardCharsets.UTF_8),
                     HMAC_ALG
             ));
             return hexFormat.formatHex(mac.doFinal(material.getBytes(StandardCharsets.UTF_8)));
@@ -1622,7 +1587,7 @@ public class CadastroContaInternaServico {
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
             mac.init(new SecretKeySpec(
-                    dispositivoProperties.getCodigo().getSegredoHmac().getBytes(StandardCharsets.UTF_8),
+                    dispositivoProperties.segredoHmacCodigo().getBytes(StandardCharsets.UTF_8),
                     HMAC_ALG
             ));
             return hexFormat.formatHex(mac.doFinal(material.getBytes(StandardCharsets.UTF_8)));
@@ -1661,14 +1626,14 @@ public class CadastroContaInternaServico {
     }
 
     private void sincronizarCadastroSeConfigurado(final CadastroConta cadastroConta) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarCadastro(cadastroConta);
+        if (sincronizacaoModeloMultiapp != null) {
+            sincronizacaoModeloMultiapp.sincronizarCadastro(cadastroConta);
         }
     }
 
     private void removerCadastroSeConfigurado(final UUID cadastroId) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.removerCadastro(cadastroId);
+        if (sincronizacaoModeloMultiapp != null) {
+            sincronizacaoModeloMultiapp.removerCadastro(cadastroId);
         }
     }
 

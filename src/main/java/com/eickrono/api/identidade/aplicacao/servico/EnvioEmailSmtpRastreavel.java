@@ -1,6 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
@@ -9,17 +9,16 @@ import org.slf4j.Logger;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
 final class EnvioEmailSmtpRastreavel {
 
     private final JavaMailSender javaMailSender;
-    private final CadastroEmailProperties cadastroEmailProperties;
+    private final PoliticaEmailCadastro cadastroEmailProperties;
     private final Logger logger;
 
     EnvioEmailSmtpRastreavel(final JavaMailSender javaMailSender,
-                             final CadastroEmailProperties cadastroEmailProperties,
+                             final PoliticaEmailCadastro cadastroEmailProperties,
                              final Logger logger) {
         this.javaMailSender = Objects.requireNonNull(javaMailSender, "javaMailSender e obrigatorio");
         this.cadastroEmailProperties = Objects.requireNonNull(
@@ -38,10 +37,10 @@ final class EnvioEmailSmtpRastreavel {
                     StandardCharsets.UTF_8.name()
             );
             helper.setTo(mensagem.destinatario());
-            helper.setFrom(cadastroEmailProperties.getRemetente());
-            if (cadastroEmailProperties.getResponderPara() != null
-                    && !cadastroEmailProperties.getResponderPara().isBlank()) {
-                helper.setReplyTo(cadastroEmailProperties.getResponderPara());
+            helper.setFrom(cadastroEmailProperties.remetente());
+            if (cadastroEmailProperties.responderPara() != null
+                    && !cadastroEmailProperties.responderPara().isBlank()) {
+                helper.setReplyTo(cadastroEmailProperties.responderPara());
             }
             helper.setSubject(mensagem.assunto());
             helper.setText(mensagem.corpo(), false);
@@ -56,114 +55,29 @@ final class EnvioEmailSmtpRastreavel {
             mimeMessage.saveChanges();
 
             logger.info(
-                    "{} tipoEmail={} referenciaId={} protocoloSuporte={} destinatario={} remetente={} "
-                            + "replyTo={} host={} porta={} username={} messageId={}",
+                    "{} tipoEmail={}",
                     mensagem.eventoTentativa(),
-                    mensagem.tipoEmail(),
-                    valorOuTraco(mensagem.referenciaId()),
-                    valorOuTraco(mensagem.protocoloSuporte()),
-                    mensagem.destinatario(),
-                    cadastroEmailProperties.getRemetente(),
-                    valorOuTraco(cadastroEmailProperties.getResponderPara()),
-                    hostSmtp(),
-                    portaSmtp(),
-                    usernameMascarado(),
-                    messageIdOuTraco(mimeMessage)
+                    mensagem.tipoEmail()
             );
 
             javaMailSender.send(mimeMessage);
             mimeMessage.saveChanges();
 
             logger.info(
-                    "{} tipoEmail={} referenciaId={} protocoloSuporte={} destinatario={} remetente={} "
-                            + "host={} porta={} username={} messageId={}",
+                    "{} tipoEmail={}",
                     mensagem.eventoSucesso(),
-                    mensagem.tipoEmail(),
-                    valorOuTraco(mensagem.referenciaId()),
-                    valorOuTraco(mensagem.protocoloSuporte()),
-                    mensagem.destinatario(),
-                    cadastroEmailProperties.getRemetente(),
-                    hostSmtp(),
-                    portaSmtp(),
-                    usernameMascarado(),
-                    messageIdOuTraco(mimeMessage)
+                    mensagem.tipoEmail()
             );
         } catch (MailException ex) {
             logger.error(
-                    "{} tipoEmail={} referenciaId={} protocoloSuporte={} destinatario={} remetente={} "
-                            + "host={} porta={} username={} motivo={}",
+                    "{} tipoEmail={} tipoErro={}",
                     mensagem.eventoFalha(),
                     mensagem.tipoEmail(),
-                    valorOuTraco(mensagem.referenciaId()),
-                    valorOuTraco(mensagem.protocoloSuporte()),
-                    mensagem.destinatario(),
-                    cadastroEmailProperties.getRemetente(),
-                    hostSmtp(),
-                    portaSmtp(),
-                    usernameMascarado(),
-                    ex.getMessage(),
-                    ex
+                    ex.getClass().getSimpleName()
             );
             throw ex;
         } catch (MessagingException ex) {
             throw new MailPreparationException("Falha ao preparar e-mail SMTP rastreavel.", ex);
-        }
-    }
-
-    private String hostSmtp() {
-        if (javaMailSender instanceof JavaMailSenderImpl impl && impl.getHost() != null) {
-            return impl.getHost();
-        }
-        return "desconhecido";
-    }
-
-    private String portaSmtp() {
-        if (javaMailSender instanceof JavaMailSenderImpl impl && impl.getPort() > 0) {
-            return Integer.toString(impl.getPort());
-        }
-        return "-";
-    }
-
-    private String usernameMascarado() {
-        if (javaMailSender instanceof JavaMailSenderImpl impl) {
-            return mascararEmail(impl.getUsername());
-        }
-        return "-";
-    }
-
-    private static String valuePrefix(final String valor, final int limite) {
-        return valor.substring(0, Math.min(valor.length(), limite));
-    }
-
-    private static String mascararEmail(final String email) {
-        if (email == null || email.isBlank()) {
-            return "-";
-        }
-        int separador = email.indexOf('@');
-        if (separador <= 0 || separador == email.length() - 1) {
-            return valuePrefix(email, 3) + "***";
-        }
-        String local = email.substring(0, separador);
-        String dominio = email.substring(separador + 1);
-        return valuePrefix(local, 3) + "***@" + dominio;
-    }
-
-    private static String valorOuTraco(final String valor) {
-        if (valor == null || valor.isBlank()) {
-            return "-";
-        }
-        return valor;
-    }
-
-    private static String messageIdOuTraco(final MimeMessage mimeMessage) {
-        try {
-            String messageId = mimeMessage.getMessageID();
-            if (messageId == null || messageId.isBlank()) {
-                return "-";
-            }
-            return messageId;
-        } catch (MessagingException ex) {
-            return "-";
         }
     }
 

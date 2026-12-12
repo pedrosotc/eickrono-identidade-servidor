@@ -1,88 +1,32 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 
-@Entity
-@Table(name = "recuperacoes_senha")
 public class RecuperacaoSenha {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(name = "fluxo_id", nullable = false, unique = true)
     private UUID fluxoId;
-
-    @Column(name = "protocolo_suporte", nullable = false, unique = true, length = 40)
     private String protocoloSuporte;
-
-    @Column(name = "subject_remoto", length = 255)
     private String subjectRemoto;
-
-    @Column(name = "email_principal", nullable = false, length = 255)
     private String emailPrincipal;
-
-    @Column(name = "codigo_email_hash", nullable = false, length = 64)
     private String codigoEmailHash;
-
-    @Column(name = "codigo_email_gerado_em", nullable = false)
     private OffsetDateTime codigoEmailGeradoEm;
-
-    @Column(name = "codigo_email_expira_em", nullable = false)
     private OffsetDateTime codigoEmailExpiraEm;
-
-    @Column(name = "tentativas_confirmacao_email", nullable = false)
     private int tentativasConfirmacaoEmail;
-
-    @Column(name = "reenvios_email", nullable = false)
     private int reenviosEmail;
-
-    @Column(name = "codigo_confirmado_em")
     private OffsetDateTime codigoConfirmadoEm;
-
-    @Column(name = "senha_redefinida_em")
     private OffsetDateTime senhaRedefinidaEm;
-
-    @Column(name = "locale_solicitante", length = 16)
     private String localeSolicitante;
-
-    @Column(name = "time_zone_solicitante", length = 64)
     private String timeZoneSolicitante;
-
-    @Column(name = "tipo_produto_exibicao", length = 32)
     private String tipoProdutoExibicao;
-
-    @Column(name = "produto_exibicao", length = 128)
     private String produtoExibicao;
-
-    @Column(name = "canal_exibicao", length = 64)
     private String canalExibicao;
-
-    @Column(name = "empresa_exibicao", length = 128)
     private String empresaExibicao;
-
-    @Column(name = "ambiente_exibicao", length = 32)
     private String ambienteExibicao;
-
-    @Column(name = "cliente_ecossistema_id")
     private Long clienteEcossistemaId;
-
-    @Column(name = "exige_validacao_telefone_snapshot", nullable = false)
     private boolean exigeValidacaoTelefoneSnapshot;
-
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
-
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
     protected RecuperacaoSenha() {

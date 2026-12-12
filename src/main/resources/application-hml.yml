@@ -1,3 +1,11 @@
+server:
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    client-auth: none
+    key-store: ${SERVER_SSL_KEY_STORE:file:/certificados/api-identidade-eickrono.p12}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:${MTLS_KEYSTORE_SENHA}}
+
 spring:
   config:
     activate:
@@ -5,7 +13,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/eickrono_identidade_hml
     username: eickrono_hml
-    password: senhaSuperSeguraHml
+    password: ${SPRING_DATASOURCE_PASSWORD}
   jpa:
     properties:
       hibernate:
@@ -16,16 +24,16 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://127.0.0.1:19080/realms/eickrono
-          jwk-set-uri: http://127.0.0.1:19080/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: https://127.0.0.1:19080/realms/eickrono
+          jwk-set-uri: https://localhost:19080/realms/eickrono/protocol/openid-connect/certs
 
 seguranca:
   mtls:
     habilitado: true
     keystore-arquivo: classpath:certificados/hml-servidor.p12
-    keystore-senha: senhaCertificadoHml
+    keystore-senha: ${SEGURANCA_MTLS_KEYSTORE_SENHA}
     truststore-arquivo: classpath:certificados/hml-truststore.p12
-    truststore-senha: senhaTruststoreHml
+    truststore-senha: ${SEGURANCA_MTLS_TRUSTSTORE_SENHA}
   cors:
     origens-permitidas:
       - http://localhost:3000
@@ -33,15 +41,15 @@ seguranca:
 documentacao:
   swagger:
     usuario: swagger
-    senha: swagger-hml
+    senha: ${DOCUMENTACAO_SWAGGER_SENHA}
     ips-permitidos:
       - "*"
 
 springdoc:
   api-docs:
-    enabled: true
+    enabled: false
   swagger-ui:
-    enabled: true
+    enabled: false
 
 logging:
   level:
@@ -49,7 +57,7 @@ logging:
 
 integracao:
   perfil:
-    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://localhost:19081}
+    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:https://localhost:19081}
 
 identidade:
   avatar:
@@ -58,7 +66,7 @@ identidade:
       bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:avatares-hml}
       diretorio: ${IDENTIDADE_AVATAR_STORAGE_DIRETORIO:/var/lib/eickrono/avatares}
       region: ${IDENTIDADE_AVATAR_STORAGE_REGION:local}
-      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:http://localhost:19084/identidade/avatares/publicos}
+      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:https://localhost:19084/identidade/avatares/publicos}
       max-bytes: ${IDENTIDADE_AVATAR_STORAGE_MAX_BYTES:5242880}
     remocao:
       pendencia-retencao-dias: ${IDENTIDADE_AVATAR_REMOCAO_PENDENCIA_RETENCAO_DIAS:30}
@@ -68,30 +76,8 @@ identidade:
   seguranca:
     app:
       modo-observacao: true
-  atestacao:
-    app:
-      permitir-validacao-local-sem-provedor-oficial: ${IDENTIDADE_ATESTACAO_APP_PERMITIR_VALIDACAO_LOCAL_SEM_PROVEDOR_OFICIAL:true}
-      google:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_HABILITADO:false}
-      apple:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_APPLE_HABILITADO:false}
   cadastro:
     tolerar-falha-disponibilidade-central: true
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:19080}
-        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-  sessao:
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:19080}
-        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-hml}
-        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
-        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:autenticacao-servidor}
-        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
-        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-hml}
-        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
   dispositivo:
     token:
       segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}

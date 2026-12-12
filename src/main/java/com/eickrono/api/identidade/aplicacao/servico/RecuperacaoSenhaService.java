@@ -3,7 +3,9 @@ package com.eickrono.api.identidade.aplicacao.servico;
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaEmailException;
 import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoCodigoRecuperacaoSenhaRealizada;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaCodigoDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.RecuperacaoSenhaIniciada;
 import com.eickrono.api.identidade.aplicacao.modelo.UsuarioCadastroKeycloakExistente;
@@ -12,7 +14,6 @@ import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.RecuperacaoSenha;
 import com.eickrono.api.identidade.dominio.repositorio.CadastroContaRepositorio;
 import com.eickrono.api.identidade.dominio.repositorio.RecuperacaoSenhaRepositorio;
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -45,10 +46,10 @@ public class RecuperacaoSenhaService {
     private final CadastroContaRepositorio cadastroContaRepositorio;
     private final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak;
     private final CanalEnvioCodigoRecuperacaoSenhaEmail canalEnvioCodigoRecuperacaoSenhaEmail;
-    private final DispositivoProperties dispositivoProperties;
+    private final PoliticaCodigoDispositivo dispositivoProperties;
     private final Clock clock;
     private final TokenDispositivoService tokenDispositivoService;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp;
     private final AuditoriaService auditoriaService;
     private final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico;
     private final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
@@ -59,10 +60,10 @@ public class RecuperacaoSenhaService {
                                    final CadastroContaRepositorio cadastroContaRepositorio,
                                    final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
                                    final CanalEnvioCodigoRecuperacaoSenhaEmail canalEnvioCodigoRecuperacaoSenhaEmail,
-                                   final DispositivoProperties dispositivoProperties,
+                                   final PoliticaCodigoDispositivo dispositivoProperties,
                                    final Clock clock,
                                    final TokenDispositivoService tokenDispositivoService,
-                                   final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService,
+                                   final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp,
                                    final AuditoriaService auditoriaService,
                                    final ResolvedorContextoFluxoPublico resolvedorContextoFluxoPublico,
                                    final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico) {
@@ -78,7 +79,7 @@ public class RecuperacaoSenhaService {
         this.clock = Objects.requireNonNull(clock, "clock é obrigatório");
         this.tokenDispositivoService = Objects.requireNonNull(
                 tokenDispositivoService, "tokenDispositivoService é obrigatório");
-        this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
+        this.sincronizacaoModeloMultiapp = sincronizacaoModeloMultiapp;
         this.auditoriaService = auditoriaService;
         this.resolvedorContextoFluxoPublico = Objects.requireNonNull(
                 resolvedorContextoFluxoPublico, "resolvedorContextoFluxoPublico e obrigatorio");
@@ -123,7 +124,7 @@ public class RecuperacaoSenhaService {
                 emailNormalizado,
                 hashCodigoEmail(codigoClaro, emailNormalizado, materialHash),
                 agora,
-                agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                 agora,
                 agora,
                 contextoResolvido
@@ -159,7 +160,7 @@ public class RecuperacaoSenhaService {
         if (recuperacaoSenha.codigoExpirado(agora)) {
             throw new ResponseStatusException(HttpStatus.GONE, "O código de recuperação expirou.");
         }
-        if (recuperacaoSenha.getTentativasConfirmacaoEmail() >= dispositivoProperties.getCodigo().getTentativasMaximas()) {
+        if (recuperacaoSenha.getTentativasConfirmacaoEmail() >= dispositivoProperties.tentativasMaximasCodigo()) {
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
                     "O limite de tentativas de recuperação foi atingido."
@@ -190,7 +191,7 @@ public class RecuperacaoSenhaService {
         if (recuperacaoSenha.senhaJaRedefinida() || recuperacaoSenha.codigoJaConfirmado()) {
             return;
         }
-        if (recuperacaoSenha.ultrapassouReenviosEmail(dispositivoProperties.getCodigo().getReenviosMaximos())) {
+        if (recuperacaoSenha.ultrapassouReenviosEmail(dispositivoProperties.reenviosMaximosCodigo())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "O limite de reenvios foi atingido.");
         }
 
@@ -202,7 +203,7 @@ public class RecuperacaoSenhaService {
         recuperacaoSenha.atualizarCodigoEmail(
                 hashCodigoEmail(codigoClaro, recuperacaoSenha.getEmailPrincipal(), materialHash),
                 agora,
-                agora.plusHours(dispositivoProperties.getCodigo().getExpiracaoHoras()),
+                agora.plusHours(dispositivoProperties.expiracaoCodigoHoras()),
                 agora
         );
         sincronizarRecuperacaoSeConfigurado(recuperacaoSenha);
@@ -218,11 +219,9 @@ public class RecuperacaoSenhaService {
     private FluxoPublicoException traduzirFalhaEnvioRecuperacao(final RecuperacaoSenha recuperacaoSenha,
                                                                 final EntregaEmailException excecao) {
         LOGGER.warn(
-                "recuperacao_senha_envio_email_falhou codigo={} fluxoId={} subjectRemoto={}",
+                "recuperacao_senha_envio_email_falhou codigo={} tipoErro={}",
                 excecao.getCodigo(),
-                recuperacaoSenha.getFluxoId(),
-                recuperacaoSenha.getSubjectRemoto(),
-                excecao
+                excecao.getClass().getSimpleName()
         );
         if (auditoriaService != null) {
             auditoriaService.registrarEvento(
@@ -264,18 +263,18 @@ public class RecuperacaoSenhaService {
             return;
         }
 
-        String senhaNormalizada = obrigatorio(senhaPura, "senha");
-        String confirmacaoNormalizada = obrigatorio(confirmacaoSenha, "confirmacaoSenha");
-        if (!Objects.equals(senhaNormalizada, confirmacaoNormalizada)) {
+        String senha = exigirSenhaObrigatoria(senhaPura, "senha");
+        String confirmacao = exigirSenhaObrigatoria(confirmacaoSenha, "confirmacaoSenha");
+        if (!Objects.equals(senha, confirmacao)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A confirmação de senha não confere.");
         }
-        validarPoliticaSenha(senhaNormalizada);
+        validarPoliticaSenha(senha);
 
         if (!recuperacaoSenha.possuiDestinoReal()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não foi possível redefinir a senha informada.");
         }
 
-        clienteAdministracaoCadastroKeycloak.redefinirSenha(recuperacaoSenha.getSubjectRemoto(), senhaNormalizada);
+        clienteAdministracaoCadastroKeycloak.redefinirSenha(recuperacaoSenha.getSubjectRemoto(), senha);
         tokenDispositivoService.revogarTokensAtivos(
                 recuperacaoSenha.getSubjectRemoto(),
                 MotivoRevogacaoToken.REDEFINICAO_SENHA
@@ -286,7 +285,7 @@ public class RecuperacaoSenhaService {
     }
 
     public static void validarPoliticaSenha(final String senhaPura) {
-        String senha = obrigatorio(senhaPura, "senha");
+        String senha = exigirSenhaObrigatoria(senhaPura, "senha").trim();
         boolean possuiMaiuscula = senha.chars().anyMatch(Character::isUpperCase);
         boolean possuiMinuscula = senha.chars().anyMatch(Character::isLowerCase);
         boolean possuiNumero = senha.chars().anyMatch(Character::isDigit);
@@ -308,8 +307,8 @@ public class RecuperacaoSenhaService {
     }
 
     private String gerarCodigoNumerico() {
-        int limite = (int) Math.pow(10, dispositivoProperties.getCodigo().getTamanho());
-        String formato = "%0" + dispositivoProperties.getCodigo().getTamanho() + "d";
+        int limite = (int) Math.pow(10, dispositivoProperties.tamanhoCodigo());
+        String formato = "%0" + dispositivoProperties.tamanhoCodigo() + "d";
         return formato.formatted(SECURE_RANDOM.nextInt(limite));
     }
 
@@ -323,7 +322,7 @@ public class RecuperacaoSenhaService {
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
             mac.init(new SecretKeySpec(
-                    dispositivoProperties.getCodigo().getSegredoHmac().getBytes(StandardCharsets.UTF_8),
+                    dispositivoProperties.segredoHmacCodigo().getBytes(StandardCharsets.UTF_8),
                     HMAC_ALG
             ));
             return hexFormat.formatHex(mac.doFinal(material.getBytes(StandardCharsets.UTF_8)));
@@ -340,9 +339,16 @@ public class RecuperacaoSenhaService {
         return normalizado;
     }
 
+    static String exigirSenhaObrigatoria(final String senha, final String campo) {
+        if (senha == null || senha.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, campo + " é obrigatório.");
+        }
+        return senha;
+    }
+
     private void sincronizarRecuperacaoSeConfigurado(final RecuperacaoSenha recuperacaoSenha) {
-        if (sincronizacaoModeloMultiappService != null) {
-            sincronizacaoModeloMultiappService.sincronizarRecuperacaoSenha(recuperacaoSenha);
+        if (sincronizacaoModeloMultiapp != null) {
+            sincronizacaoModeloMultiapp.sincronizarRecuperacaoSenha(recuperacaoSenha);
         }
     }
 
@@ -351,9 +357,8 @@ public class RecuperacaoSenhaService {
             clienteAdministracaoCadastroKeycloak.encerrarSessoesUsuario(subjectRemoto);
         } catch (RuntimeException exception) {
             LOGGER.warn(
-                    "Falha ao encerrar sessoes remotas apos redefinicao de senha. subjectRemoto={}",
-                    subjectRemoto,
-                    exception
+                    "Falha ao encerrar sessoes remotas apos redefinicao de senha. tipoErro={}",
+                    exception.getClass().getSimpleName()
             );
         }
     }

@@ -295,7 +295,7 @@ Esperado:
 - em DEV, identidade grava arquivo no storage local do Docker e publica a URL
   por `http://localhost:8084/identidade/avatares/publicos`;
 - em HML, identidade grava arquivo no storage local do Docker e publica a URL
-  por `http://localhost:19084/identidade/avatares/publicos`;
+  por `https://localhost:19084/identidade/avatares/publicos`;
 - sessao retorna avatar preferido com URL e versao/hash/data;
 - app mostra foto local.
 

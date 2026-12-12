@@ -32,7 +32,7 @@ class IdentificadorPublicoClienteNuloPendenteTest {
     @DisplayName("definir avatar social nao deve passar pelo vinculo multiapp sem identificador publico")
     void definirAvatarSocialNaoDeveChamarVinculoProjetoSemIdentificadorPublicoCliente()
             throws IOException {
-        String fonte = lerAvatarSocialProjetoJdbc();
+        String fonte = lerAvatarSocialProjetoJdbcAdaptador();
 
         assertThat(fonte)
                 .doesNotContainPattern("(?s)public void definirAvatarSocial.*assegurarVinculoProjeto\\("
@@ -43,7 +43,7 @@ class IdentificadorPublicoClienteNuloPendenteTest {
     @DisplayName("definir avatar por URL nao deve passar pelo vinculo multiapp sem identificador publico")
     void definirAvatarUrlNaoDeveChamarVinculoProjetoSemIdentificadorPublicoCliente()
             throws IOException {
-        String fonte = lerAvatarSocialProjetoJdbc();
+        String fonte = lerAvatarSocialProjetoJdbcAdaptador();
 
         assertThat(fonte)
                 .doesNotContainPattern("(?s)public void definirAvatarUrl.*assegurarVinculoProjeto\\("
@@ -54,16 +54,16 @@ class IdentificadorPublicoClienteNuloPendenteTest {
     @DisplayName("limpar avatar preferido nao deve passar pelo vinculo multiapp sem identificador publico")
     void limparAvatarPreferidoNaoDeveChamarVinculoProjetoSemIdentificadorPublicoCliente()
             throws IOException {
-        String fonte = lerAvatarSocialProjetoJdbc();
+        String fonte = lerAvatarSocialProjetoJdbcAdaptador();
 
         assertThat(fonte)
                 .doesNotContainPattern("(?s)public void limparAvatarPreferido.*assegurarVinculoProjeto\\("
                         + "\\s*usuarioId,\\s*Objects\\.requireNonNull\\(subRemoto");
     }
 
-    private static String lerAvatarSocialProjetoJdbc() throws IOException {
-        return lerArquivo("src/main/java/com/eickrono/api/identidade/aplicacao/servico/"
-                + "AvatarSocialProjetoJdbc.java");
+    private static String lerAvatarSocialProjetoJdbcAdaptador() throws IOException {
+        return lerArquivo("src/main/java/com/eickrono/api/identidade/adaptador/saida/persistencia/"
+                + "AvatarSocialProjetoJdbcAdaptador.java");
     }
 
     private static String lerArquivo(final String caminhoRelativoModulo) throws IOException {

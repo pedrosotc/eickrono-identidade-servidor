@@ -6,12 +6,13 @@ import static org.mockito.Mockito.mock;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaRegistroDispositivo;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
-import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
-import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
-import com.eickrono.api.identidade.apresentacao.dto.ReenvioCodigoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
+import com.eickrono.api.identidade.aplicacao.comando.ConfirmarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.ReenviarCodigoDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SolicitarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.resultado.ConfirmacaoRegistroDispositivoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.RegistroDispositivoResultado;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.CodigoVerificacao;
@@ -19,6 +20,8 @@ import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
+import com.eickrono.api.identidade.support.DispositivoCanonicoPortaSaidaStub;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
@@ -37,7 +40,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -65,7 +67,7 @@ class RegistroDispositivoServiceTest {
     void deveGerarCodigosNosCanais() {
         inicializarServico(true);
 
-        RegistroDispositivoResponse resposta = registroDispositivoService.solicitarRegistro(
+        RegistroDispositivoResultado resposta = registroDispositivoService.solicitarRegistro(
                 requestPadrao(),
                 Optional.of(jwt()));
 
@@ -82,10 +84,9 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve gerar apenas codigo de email quando sms estiver desabilitado")
     void deveGerarApenasCodigoEmailQuandoSmsDesabilitado() {
         inicializarServico(false);
-        RegistroDispositivoRequest request = requestPadrao();
-        request.setTelefone(null);
+        SolicitarRegistroDispositivoComando request = requestSemTelefone();
 
-        RegistroDispositivoResponse resposta = registroDispositivoService.solicitarRegistro(
+        RegistroDispositivoResultado resposta = registroDispositivoService.solicitarRegistro(
                 request,
                 Optional.of(jwt()));
 
@@ -99,8 +100,7 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve exigir telefone quando sms estiver habilitado")
     void deveExigirTelefoneQuandoSmsHabilitado() {
         inicializarServico(true);
-        RegistroDispositivoRequest request = requestPadrao();
-        request.setTelefone(null);
+        SolicitarRegistroDispositivoComando request = requestSemTelefone();
 
         assertThatThrownBy(() -> registroDispositivoService.solicitarRegistro(request, Optional.of(jwt())))
                 .isInstanceOf(ResponseStatusException.class)
@@ -112,15 +112,15 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve confirmar registro com codigos validos e emitir token canonico")
     void deveConfirmarRegistroComCodigosValidos() {
         inicializarServico(true);
-        RegistroDispositivoResponse solicitacao = registroDispositivoService.solicitarRegistro(
+        RegistroDispositivoResultado solicitacao = registroDispositivoService.solicitarRegistro(
                 requestPadrao(),
                 Optional.of(jwt()));
 
-        ConfirmacaoRegistroRequest request = new ConfirmacaoRegistroRequest();
-        request.setCodigoEmail(canalEmail.codigos(solicitacao.registroId()).getFirst());
-        request.setCodigoSms(canalSms.codigos(solicitacao.registroId()).getFirst());
+        ConfirmarRegistroDispositivoComando request = new ConfirmarRegistroDispositivoComando(
+                canalSms.codigos(solicitacao.registroId()).getFirst(),
+                canalEmail.codigos(solicitacao.registroId()).getFirst());
 
-        ConfirmacaoRegistroResponse resposta = registroDispositivoService.confirmarRegistro(
+        ConfirmacaoRegistroDispositivoResultado resposta = registroDispositivoService.confirmarRegistro(
                 solicitacao.registroId(),
                 request,
                 Optional.of(jwt()));
@@ -137,13 +137,12 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve persistir tentativa invalida e bloquear registro ao exceder limite")
     void deveBloquearCodigoAoExcederTentativas() {
         inicializarServico(true);
-        RegistroDispositivoResponse solicitacao = registroDispositivoService.solicitarRegistro(
+        RegistroDispositivoResultado solicitacao = registroDispositivoService.solicitarRegistro(
                 requestPadrao(),
                 Optional.of(jwt()));
 
-        ConfirmacaoRegistroRequest request = new ConfirmacaoRegistroRequest();
-        request.setCodigoEmail("000000");
-        request.setCodigoSms(canalSms.codigos(solicitacao.registroId()).getFirst());
+        ConfirmarRegistroDispositivoComando request = new ConfirmarRegistroDispositivoComando(
+                canalSms.codigos(solicitacao.registroId()).getFirst(), "000000");
 
         for (int i = 0; i < properties.getCodigo().getTentativasMaximas(); i++) {
             assertThatThrownBy(() -> registroDispositivoService.confirmarRegistro(
@@ -160,14 +159,12 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve reenviar codigo de email quando registro estiver pendente")
     void deveReenviarCodigoEmail() {
         inicializarServico(true);
-        RegistroDispositivoResponse solicitacao = registroDispositivoService.solicitarRegistro(
+        RegistroDispositivoResultado solicitacao = registroDispositivoService.solicitarRegistro(
                 requestPadrao(),
                 Optional.of(jwt()));
         String primeiroCodigo = canalEmail.codigos(solicitacao.registroId()).getFirst();
 
-        ReenvioCodigoRequest request = new ReenvioCodigoRequest();
-        request.setReenviarEmail(true);
-        request.setReenviarSms(false);
+        ReenviarCodigoDispositivoComando request = new ReenviarCodigoDispositivoComando(false, true);
 
         registroDispositivoService.reenviarCodigos(solicitacao.registroId(), request);
 
@@ -253,21 +250,49 @@ class RegistroDispositivoServiceTest {
                 tokenDispositivoService,
                 new ClienteContextoPessoaPerfilSistemaFake(),
                 dispositivoIdentidadeService,
-                properties,
+                politicaRegistroDispositivo(),
                 new AuditoriaService(auditoriaRepositorio()),
                 List.of(canalEmail, canalSms),
                 CLOCK_FIXO);
     }
 
-    private RegistroDispositivoRequest requestPadrao() {
-        RegistroDispositivoRequest request = new RegistroDispositivoRequest();
-        request.setEmail("teste@eickrono.com");
-        request.setTelefone("+5511999999999");
-        request.setFingerprint("ios|iphone15,3|device");
-        request.setPlataforma("IOS");
-        request.setVersaoAplicativo("1.2.3");
-        request.setChavePublica("chave-publica");
-        return request;
+    /**
+     * Materializa a política pura com os valores configurados para o cenário.
+     *
+     * @return política de registro independente da infraestrutura Spring.
+     */
+    private PoliticaRegistroDispositivo politicaRegistroDispositivo() {
+        DispositivoProperties.Codigo codigo = properties.getCodigo();
+        return new PoliticaRegistroDispositivo(
+                codigo.getSegredoHmac(),
+                codigo.getTamanho(),
+                codigo.getTentativasMaximas(),
+                codigo.getReenviosMaximos(),
+                codigo.getExpiracaoHoras(),
+                properties.getOnboarding().isSmsHabilitado());
+    }
+
+    /**
+     * Cria o comando padrão usado nos cenários de serviço.
+     *
+     * @return comando puro com todos os dados usuais do dispositivo.
+     */
+    private SolicitarRegistroDispositivoComando requestPadrao() {
+        return new SolicitarRegistroDispositivoComando(
+                "teste@eickrono.com", "+5511999999999", "ios|iphone15,3|device",
+                "IOS", "1.2.3", "chave-publica");
+    }
+
+    /**
+     * Cria o comando padrão sem telefone para validar a política de SMS.
+     *
+     * @return comando puro sem telefone associado.
+     */
+    private SolicitarRegistroDispositivoComando requestSemTelefone() {
+        SolicitarRegistroDispositivoComando padrao = requestPadrao();
+        return new SolicitarRegistroDispositivoComando(
+                padrao.email(), null, padrao.fingerprint(), padrao.plataforma(),
+                padrao.versaoAplicativo(), padrao.chavePublica());
     }
 
     private Jwt jwt() {
@@ -312,13 +337,13 @@ class RegistroDispositivoServiceTest {
                 null);
     }
 
-    private static class DispositivoCanonicoJdbcFake extends DispositivoCanonicoJdbc {
+    private static class DispositivoCanonicoJdbcFake extends DispositivoCanonicoPortaSaidaStub {
 
         private final Map<UUID, RegistroDispositivo> registros = new ConcurrentHashMap<>();
         private RegistroDispositivo ultimoRegistro;
 
         DispositivoCanonicoJdbcFake() {
-            super(mock(NamedParameterJdbcTemplate.class));
+            // Estado em memória é suficiente para este teste unitário.
         }
 
         @Override
@@ -358,7 +383,7 @@ class RegistroDispositivoServiceTest {
         private MotivoRevogacaoToken motivoRevogacao;
 
         TokenDispositivoServiceFake() {
-            super(mock(DispositivoCanonicoJdbc.class), new DispositivoProperties(), CLOCK_FIXO);
+            super(mock(DispositivoCanonicoPortaSaida.class), new DispositivoProperties(), CLOCK_FIXO);
         }
 
         @Override
@@ -402,7 +427,7 @@ class RegistroDispositivoServiceTest {
         private RegistroDispositivo ultimoRegistro;
 
         DispositivoIdentidadeServiceFake() {
-            super(mock(DispositivoCanonicoJdbc.class));
+            super(mock(DispositivoCanonicoPortaSaida.class));
         }
 
         @Override

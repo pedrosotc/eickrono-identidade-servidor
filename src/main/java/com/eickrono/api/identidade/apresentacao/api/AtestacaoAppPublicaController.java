@@ -3,7 +3,7 @@ package com.eickrono.api.identidade.apresentacao.api;
 import com.eickrono.api.identidade.aplicacao.excecao.AtestacaoAppInvalidaException;
 import com.eickrono.api.identidade.aplicacao.modelo.DesafioAtestacaoGerado;
 import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoAtestacaoAppConcluida;
-import com.eickrono.api.identidade.aplicacao.servico.AtestacaoAppServico;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
 import com.eickrono.api.identidade.apresentacao.dto.atestacao.CriarDesafioAtestacaoApiRequest;
 import com.eickrono.api.identidade.apresentacao.dto.atestacao.DesafioAtestacaoApiResposta;
 import com.eickrono.api.identidade.apresentacao.dto.atestacao.ValidacaoAtestacaoApiResposta;
@@ -27,10 +27,13 @@ public class AtestacaoAppPublicaController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AtestacaoAppPublicaController.class);
 
-    private final AtestacaoAppServico servico;
+    private final ClienteAutenticacaoSessao clienteAutenticacaoSessao;
 
-    public AtestacaoAppPublicaController(final AtestacaoAppServico servico) {
-        this.servico = Objects.requireNonNull(servico, "servico é obrigatório");
+    public AtestacaoAppPublicaController(final ClienteAutenticacaoSessao clienteAutenticacaoSessao) {
+        this.clienteAutenticacaoSessao = Objects.requireNonNull(
+                clienteAutenticacaoSessao,
+                "clienteAutenticacaoSessao é obrigatório"
+        );
     }
 
     @PostMapping("/desafios")
@@ -40,18 +43,16 @@ public class AtestacaoAppPublicaController {
         final String enderecoIp = extrairEnderecoIp(servletRequest);
         final String userAgent = servletRequest.getHeader("User-Agent");
         LOGGER.info(
-                "atestacao_publica_desafio_recebido aplicacaoId={} operacao={} plataforma={} cadastroId={} usuarioSub={} pessoaIdPerfil={} registroDispositivoId={} ip={}",
-                request.aplicacaoId(),
+                "atestacao_publica_desafio_recebido operacao={} plataforma={} cadastroInformado={} usuarioSubInformado={} pessoaPerfilInformada={} dispositivoInformado={}",
                 request.operacao(),
                 request.plataforma(),
-                request.cadastroId(),
-                request.usuarioSub(),
-                request.pessoaIdPerfil(),
-                request.registroDispositivoId(),
-                enderecoIp
+                request.cadastroId() != null,
+                request.usuarioSub() != null && !request.usuarioSub().isBlank(),
+                request.pessoaIdPerfil() != null,
+                request.registroDispositivoId() != null
         );
         try {
-            DesafioAtestacaoGerado desafio = servico.gerarDesafio(
+            DesafioAtestacaoGerado desafio = clienteAutenticacaoSessao.gerarDesafioAtestacaoApp(
                     request.operacao(),
                     request.plataforma(),
                     request.usuarioSub(),
@@ -62,8 +63,7 @@ public class AtestacaoAppPublicaController {
                     userAgent
             );
             LOGGER.info(
-                    "atestacao_publica_desafio_concluido identificadorDesafio={} operacao={} plataforma={} provedorEsperado={}",
-                    desafio.identificadorDesafio(),
+                    "atestacao_publica_desafio_concluido operacao={} plataforma={} provedorEsperado={}",
                     desafio.operacao(),
                     desafio.plataforma(),
                     desafio.provedorEsperado()
@@ -71,24 +71,18 @@ public class AtestacaoAppPublicaController {
             return DesafioAtestacaoApiResposta.de(desafio);
         } catch (ResponseStatusException erro) {
             LOGGER.warn(
-                    "atestacao_publica_desafio_invalido operacao={} plataforma={} status={} motivo={}",
+                    "atestacao_publica_desafio_invalido operacao={} plataforma={} status={}",
                     request.operacao(),
                     request.plataforma(),
-                    erro.getStatusCode().value(),
-                    erro.getReason()
+                    erro.getStatusCode().value()
             );
             throw erro;
         } catch (AtestacaoAppInvalidaException erro) {
             LOGGER.error(
-                    "atestacao_publica_desafio_falhou aplicacaoId={} operacao={} plataforma={} cadastroId={} usuarioSub={} pessoaIdPerfil={} registroDispositivoId={}",
-                    request.aplicacaoId(),
+                    "atestacao_publica_desafio_falhou operacao={} plataforma={} tipoErro={}",
                     request.operacao(),
                     request.plataforma(),
-                    request.cadastroId(),
-                    request.usuarioSub(),
-                    request.pessoaIdPerfil(),
-                    request.registroDispositivoId(),
-                    erro
+                    erro.getClass().getSimpleName()
             );
             throw erro;
         }
@@ -96,7 +90,9 @@ public class AtestacaoAppPublicaController {
 
     @PostMapping("/validacoes")
     public ValidacaoAtestacaoApiResposta validarAtestacao(@Valid @RequestBody final ValidarAtestacaoApiRequest request) {
-        ValidacaoAtestacaoAppConcluida validacao = servico.validarComprovante(request.paraEntradaAplicacao());
+        ValidacaoAtestacaoAppConcluida validacao = clienteAutenticacaoSessao.validarAtestacaoApp(
+                request.paraEntradaAplicacao()
+        );
         return ValidacaoAtestacaoApiResposta.de(validacao);
     }
 

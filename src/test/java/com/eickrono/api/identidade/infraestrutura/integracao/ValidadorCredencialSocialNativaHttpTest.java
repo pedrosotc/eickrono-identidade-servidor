@@ -50,7 +50,7 @@ class ValidadorCredencialSocialNativaHttpTest {
 
         ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-stg"));
 
-        CredencialSocialNativaValidada credencial = validador.validar("google", "google-access-token");
+        CredencialSocialNativaValidada credencial = validador.validar("google", "google-access-token", null);
 
         assertThat(credencial.provedor()).isEqualTo(ProvedorVinculoSocial.GOOGLE);
         assertThat(credencial.identificadorExterno()).isEqualTo("google-user-123");
@@ -76,7 +76,17 @@ class ValidadorCredencialSocialNativaHttpTest {
 
         ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-stg"));
 
-        assertThatThrownBy(() -> validador.validar("google", "google-access-token"))
+        assertThatThrownBy(() -> validador.validar("google", "google-access-token", null))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode")
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void deveRejeitarAppleSemNonceEsperadoAntesDeDecodificarToken() {
+        ValidadorCredencialSocialNativaHttp validador = criarValidador(List.of("app-flutter-stg"));
+
+        assertThatThrownBy(() -> validador.validar("apple", "apple-id-token", null))
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting("statusCode")
                 .isEqualTo(HttpStatus.UNAUTHORIZED);

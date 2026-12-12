@@ -1,10 +1,11 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaArmazenamentoAvatar;
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "identidade.avatar.storage")
-public class AvatarStorageProperties {
+public class AvatarStorageProperties implements PoliticaArmazenamentoAvatar {
 
     private String tipo = "local";
     private Path diretorio = Path.of(System.getProperty("java.io.tmpdir"), "eickrono-avatares");
@@ -59,5 +60,25 @@ public class AvatarStorageProperties {
 
     public void setRegion(final String region) {
         this.region = region;
+    }
+
+    /**
+     * Expõe o limite de conteúdo à aplicação sem revelar a classe Spring.
+     *
+     * @return quantidade máxima de bytes aceita para um avatar.
+     */
+    @Override
+    public long maxBytes() {
+        return getMaxBytes();
+    }
+
+    /**
+     * Expõe o bucket lógico usado na materialização de pendências.
+     *
+     * @return bucket configurado ou {@code null} quando o provedor não o utiliza.
+     */
+    @Override
+    public String bucket() {
+        return getBucket();
     }
 }

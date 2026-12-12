@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaOperacaoOfflineDispositivo;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
-import com.eickrono.api.identidade.apresentacao.dto.EventoOfflineDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
-import com.eickrono.api.identidade.apresentacao.dto.RegistrarEventosOfflineRequest;
+import com.eickrono.api.identidade.aplicacao.comando.EventoOfflineDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.RegistrarEventosOfflineComando;
+import com.eickrono.api.identidade.aplicacao.resultado.PoliticaOfflineDispositivoResultado;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TipoEventoOfflineDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
+import com.eickrono.api.identidade.support.DispositivoCanonicoPortaSaidaStub;
 import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import java.lang.reflect.Proxy;
@@ -28,7 +31,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class OfflineDispositivoServiceTest {
@@ -82,7 +84,7 @@ class OfflineDispositivoServiceTest {
 
         AuditoriaService auditoriaService = new AuditoriaService(auditoriaRepositorio());
         service = new OfflineDispositivoService(
-                properties,
+                politicaOperacaoOffline(properties),
                 new TokenDispositivoServiceFake(properties, CLOCK_FIXO, tokenValido),
                 new DispositivoIdentidadeServiceFake(dispositivo),
                 new DispositivoCanonicoJdbcFake(),
@@ -90,12 +92,31 @@ class OfflineDispositivoServiceTest {
                 CLOCK_FIXO);
     }
 
+    /**
+     * Converte os valores de teste em uma política de aplicação independente
+     * da infraestrutura Spring.
+     *
+     * @param properties propriedades configuradas para o cenário.
+     * @return política pura equivalente aos valores informados.
+     */
+    private PoliticaOperacaoOfflineDispositivo politicaOperacaoOffline(
+            DispositivoProperties properties) {
+        DispositivoProperties.Offline offline = properties.getOffline();
+        return new PoliticaOperacaoOfflineDispositivo(
+                offline.isPermitido(),
+                offline.getTempoMaximoMinutos(),
+                offline.isExigeReconciliacao(),
+                offline.isBloquearQuandoTokenRevogado(),
+                offline.isBloquearQuandoTokenExpirado(),
+                offline.isBloquearQuandoDispositivoSemConfianca());
+    }
+
     @Test
     @DisplayName("deve publicar política central offline do backend")
     void devePublicarPoliticaCentralOffline() {
         inicializarServico(true);
 
-        PoliticaOfflineDispositivoResponse politica = service.obterPolitica();
+        PoliticaOfflineDispositivoResultado politica = service.obterPolitica();
 
         assertThat(politica.permitido()).isTrue();
         assertThat(politica.tempoMaximoMinutos()).isEqualTo(480);
@@ -108,12 +129,12 @@ class OfflineDispositivoServiceTest {
     @DisplayName("deve registrar eventos offline e auditar a reconciliação")
     void deveRegistrarEventosOffline() {
         inicializarServico(true);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        RegistrarEventosOfflineComando request = new RegistrarEventosOfflineComando(List.of(
+                new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO).minusMinutes(30),
                         "app entrou em modo offline"),
-                new EventoOfflineDispositivoRequest(
+                new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.RECONCILIACAO_REALIZADA,
                         OffsetDateTime.now(CLOCK_FIXO),
                         "sincronização concluída")));
@@ -132,8 +153,8 @@ class OfflineDispositivoServiceTest {
     @DisplayName("deve bloquear reconciliação quando o dispositivo estiver sem confiança")
     void deveBloquearReconcilicaoQuandoDispositivoSemConfianca() {
         inicializarServico(false);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        RegistrarEventosOfflineComando request = new RegistrarEventosOfflineComando(List.of(
+                new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO),
                         "app entrou em modo offline")));
@@ -162,10 +183,10 @@ class OfflineDispositivoServiceTest {
         return auditoria;
     }
 
-    private final class DispositivoCanonicoJdbcFake extends DispositivoCanonicoJdbc {
+    private final class DispositivoCanonicoJdbcFake extends DispositivoCanonicoPortaSaidaStub {
 
         private DispositivoCanonicoJdbcFake() {
-            super(mock(NamedParameterJdbcTemplate.class));
+            // Estado em memória é suficiente para este teste unitário.
         }
 
         @Override
@@ -185,7 +206,7 @@ class OfflineDispositivoServiceTest {
         private final Optional<TokenDispositivoCanonico> token;
 
         TokenDispositivoServiceFake(DispositivoProperties properties, Clock clock, TokenDispositivoCanonico token) {
-            super(mock(DispositivoCanonicoJdbc.class), properties, clock);
+            super(mock(DispositivoCanonicoPortaSaida.class), properties, clock);
             this.token = Optional.ofNullable(token);
         }
 
@@ -200,7 +221,7 @@ class OfflineDispositivoServiceTest {
         private final DispositivoCanonico dispositivo;
 
         DispositivoIdentidadeServiceFake(DispositivoCanonico dispositivo) {
-            super(mock(DispositivoCanonicoJdbc.class));
+            super(mock(DispositivoCanonicoPortaSaida.class));
             this.dispositivo = dispositivo;
         }
 

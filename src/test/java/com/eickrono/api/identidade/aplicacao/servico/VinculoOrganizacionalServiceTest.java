@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.apresentacao.dto.VinculoOrganizacionalDto;
-import com.eickrono.api.identidade.apresentacao.dto.VinculosOrganizacionaisDto;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculoOrganizacionalResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculosOrganizacionaisResultado;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
 import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
 import java.time.OffsetDateTime;
@@ -72,15 +72,15 @@ class VinculoOrganizacionalServiceTest {
                         )
                 ));
 
-        VinculosOrganizacionaisDto resposta = vinculoOrganizacionalService.listar(jwt);
+        VinculosOrganizacionaisResultado resposta = vinculoOrganizacionalService.listar(jwt);
 
         assertThat(resposta.vinculos())
                 .extracting(
-                        VinculoOrganizacionalDto::organizacaoId,
-                        VinculoOrganizacionalDto::nomeOrganizacao,
-                        VinculoOrganizacionalDto::conviteCodigo,
-                        VinculoOrganizacionalDto::emailConvidado,
-                        VinculoOrganizacionalDto::exigeContaSeparada
+                        VinculoOrganizacionalResultado::organizacaoId,
+                        VinculoOrganizacionalResultado::nomeOrganizacao,
+                        VinculoOrganizacionalResultado::conviteCodigo,
+                        VinculoOrganizacionalResultado::emailConvidado,
+                        VinculoOrganizacionalResultado::exigeContaSeparada
                 )
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(
@@ -107,7 +107,7 @@ class VinculoOrganizacionalServiceTest {
         when(clienteContextoPessoaPerfilSistema.buscarPorSub("sub-inexistente"))
                 .thenReturn(Optional.empty());
 
-        VinculosOrganizacionaisDto resposta = vinculoOrganizacionalService.listar(jwt);
+        VinculosOrganizacionaisResultado resposta = vinculoOrganizacionalService.listar(jwt);
 
         assertThat(resposta.vinculos()).isEmpty();
         verify(clienteContextoPessoaPerfilSistema).buscarPorSub("sub-inexistente");

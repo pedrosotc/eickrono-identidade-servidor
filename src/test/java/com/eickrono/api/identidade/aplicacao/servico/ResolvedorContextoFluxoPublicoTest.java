@@ -1,55 +1,42 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
-import java.sql.ResultSet;
+import com.eickrono.api.identidade.aplicacao.modelo.ContextoFluxoPublicoHistorico;
+import com.eickrono.api.identidade.aplicacao.porta.saida.LocalizadorHistoricoContextoFluxoPublicoPortaSaida;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 class ResolvedorContextoFluxoPublicoTest {
 
-    private NamedParameterJdbcTemplate jdbcTemplate;
+    private LocalizadorHistoricoContextoFluxoPublicoPortaSaida localizadorHistorico;
     private ResolvedorContextoFluxoPublico resolvedor;
 
     @BeforeEach
     public void setUp() {
-        jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
-        resolvedor = new ResolvedorContextoFluxoPublico(jdbcTemplate);
+        localizadorHistorico = mock(LocalizadorHistoricoContextoFluxoPublicoPortaSaida.class);
+        resolvedor = new ResolvedorContextoFluxoPublico(localizadorHistorico);
     }
 
     @Test
-    void deveResolverContextoPeloModeloMultiappCanonico() throws Exception {
-        ResultSet resultSet = mock(ResultSet.class);
-        when(resultSet.getObject("atualizado_em", OffsetDateTime.class))
-                .thenReturn(OffsetDateTime.parse("2026-05-29T12:00:00Z"));
-        when(resultSet.getString("locale_solicitante")).thenReturn("pt-BR");
-        when(resultSet.getString("time_zone_solicitante")).thenReturn("America/Sao_Paulo");
-        when(resultSet.getString("tipo_produto_exibicao")).thenReturn("app");
-        when(resultSet.getString("produto_exibicao")).thenReturn("Thimisu");
-        when(resultSet.getString("canal_exibicao")).thenReturn("mobile");
-        when(resultSet.getString("empresa_exibicao")).thenReturn("Eickrono");
-        when(resultSet.getString("ambiente_exibicao")).thenReturn("stg");
-        when(jdbcTemplate.query(
-                anyString(),
-                any(MapSqlParameterSource.class),
-                ArgumentMatchers.<RowMapper<?>>any()
-        )).thenAnswer(invocation -> {
-            RowMapper<?> rowMapper = invocation.getArgument(2);
-            return List.of(rowMapper.mapRow(resultSet, 0));
-        });
+    void deveResolverContextoPeloHistoricoCanonico() {
+        when(localizadorHistorico.buscarPorEmail("usuario@exemplo.com"))
+                .thenReturn(List.of(new ContextoFluxoPublicoHistorico(
+                        OffsetDateTime.parse("2026-05-29T12:00:00Z"),
+                        new ContextoSolicitacaoFluxoPublico(
+                                "pt-BR",
+                                "America/Sao_Paulo",
+                                "app",
+                                "Thimisu",
+                                "mobile",
+                                "Eickrono",
+                                "stg"))));
 
         ContextoSolicitacaoFluxoPublico contexto = resolvedor.resolver(
                 " USUARIO@EXEMPLO.COM ",
@@ -64,18 +51,7 @@ class ResolvedorContextoFluxoPublicoTest {
         assertThat(contexto.empresaExibicao()).isEqualTo("Eickrono");
         assertThat(contexto.ambienteExibicao()).isEqualTo("stg");
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbcTemplate).query(
-                sqlCaptor.capture(),
-                paramsCaptor.capture(),
-                ArgumentMatchers.<RowMapper<?>>any()
-        );
-        assertThat(sqlCaptor.getValue()).contains("autenticacao.cadastros_conta");
-        assertThat(sqlCaptor.getValue()).contains("identidade.contatos_email");
-        assertThat(sqlCaptor.getValue()).contains("email.email_normalizado = :email");
-        assertThat(sqlCaptor.getValue()).doesNotContain("LOWER(email.email)");
-        assertThat(paramsCaptor.getValue().getValue("email")).isEqualTo("usuario@exemplo.com");
+        verify(localizadorHistorico).buscarPorEmail("usuario@exemplo.com");
     }
 
     @Test

@@ -1,54 +1,20 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.Objects;
 
-@Entity
-@Table(name = "convites_organizacionais")
 public class ConviteOrganizacional {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(nullable = false, unique = true, length = 128)
     private String codigo;
-
-    @Column(name = "organizacao_id", nullable = false, length = 128)
     private String organizacaoId;
-
-    @Column(name = "nome_organizacao", nullable = false, length = 255)
     private String nomeOrganizacao;
-
-    @Column(name = "email_convidado", length = 255)
     private String emailConvidado;
-
-    @Column(name = "nome_convidado", length = 255)
     private String nomeConvidado;
-
-    @Column(name = "exige_conta_separada", nullable = false)
     private boolean exigeContaSeparada;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
     private StatusConviteOrganizacional status;
-
-    @Column(name = "expira_em", nullable = false)
     private OffsetDateTime expiraEm;
-
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
-
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
     protected ConviteOrganizacional() {
@@ -71,6 +37,24 @@ public class ConviteOrganizacional {
         this.expiraEm = Objects.requireNonNull(expiraEm, "expiraEm e obrigatorio");
         this.criadoEm = OffsetDateTime.now();
         this.atualizadoEm = this.criadoEm;
+    }
+
+    /**
+     * Retorna o identificador persistido do convite.
+     *
+     * @return identificador persistido, ou {@code null} antes da persistência.
+     */
+    public Long getId() {
+        return id;
+    }
+
+    /**
+     * Retorna o instante da última alteração do convite.
+     *
+     * @return instante da última alteração do convite.
+     */
+    public OffsetDateTime getAtualizadoEm() {
+        return atualizadoEm;
     }
 
     public String getCodigo() {

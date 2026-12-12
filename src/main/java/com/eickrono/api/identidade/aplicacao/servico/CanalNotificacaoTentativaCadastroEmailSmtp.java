@@ -1,7 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaEmailException;
-import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,10 +13,10 @@ public class CanalNotificacaoTentativaCadastroEmailSmtp implements CanalNotifica
     private static final Logger LOGGER = LoggerFactory.getLogger(CanalNotificacaoTentativaCadastroEmailSmtp.class);
 
     private final JavaMailSender javaMailSender;
-    private final CadastroEmailProperties cadastroEmailProperties;
+    private final PoliticaEmailCadastro cadastroEmailProperties;
 
     public CanalNotificacaoTentativaCadastroEmailSmtp(final JavaMailSender javaMailSender,
-                                                      final CadastroEmailProperties cadastroEmailProperties) {
+                                                      final PoliticaEmailCadastro cadastroEmailProperties) {
         this.javaMailSender = Objects.requireNonNull(javaMailSender, "javaMailSender e obrigatorio");
         this.cadastroEmailProperties = Objects.requireNonNull(
                 cadastroEmailProperties, "cadastroEmailProperties e obrigatorio");
@@ -37,7 +37,7 @@ public class CanalNotificacaoTentativaCadastroEmailSmtp implements CanalNotifica
                             "notificacao_email_smtp_enviado",
                             "notificacao_email_smtp_falhou",
                             email,
-                            cadastroEmailProperties.getAssuntoTentativaCadastroEmailExistente(),
+                            cadastroEmailProperties.assuntoTentativaCadastroEmailExistente(),
                             criarCorpoMensagem(),
                             null,
                             null
@@ -60,6 +60,6 @@ public class CanalNotificacaoTentativaCadastroEmailSmtp implements CanalNotifica
                 Se foi voce, tente entrar com sua conta atual ou utilize o fluxo de recuperação de senha.%n\
                 Se nao foi voce, ignore esta mensagem.%n\
                 """
-                .formatted(cadastroEmailProperties.getNomeAplicacao());
+                .formatted(cadastroEmailProperties.nomeAplicacao());
     }
 }

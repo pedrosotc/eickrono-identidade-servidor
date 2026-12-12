@@ -36,11 +36,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eickrono.api.identidade.AplicacaoApiIdentidade;
+import com.eickrono.api.identidade.adaptador.saida.persistencia.CadastroContaJpaRepositorio;
 import com.eickrono.api.identidade.aplicacao.modelo.CadastroInternoRealizado;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
 import com.eickrono.api.identidade.aplicacao.modelo.ProvisionamentoPerfilSistemaRealizado;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
 import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico;
 import com.eickrono.api.identidade.aplicacao.servico.CanalEnvioCodigoCadastroEmail;
 import com.eickrono.api.identidade.aplicacao.servico.CanalEnvioCodigoCadastroTelefone;
@@ -48,7 +50,6 @@ import com.eickrono.api.identidade.aplicacao.servico.CanalNotificacaoTentativaCa
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ConsultadorDisponibilidadeUsuarioSistemaServico;
 import com.eickrono.api.identidade.aplicacao.servico.ProvisionadorPerfilSistemaServico;
-import com.eickrono.api.identidade.aplicacao.servico.SincronizacaoModeloMultiappService;
 import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
 import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
 import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
@@ -100,10 +101,13 @@ class RegistroDispositivoControllerIT {
     private CadastroContaInternaServico cadastroContaInternaServico;
 
     @Autowired
-    private SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiapp;
 
     @Autowired
     private CadastroContaRepositorio cadastroContaRepositorio;
+
+    @Autowired
+    private CadastroContaJpaRepositorio cadastroContaJpaRepositorio;
 
     @Autowired
     private ConviteOrganizacionalRepositorio conviteOrganizacionalRepositorio;
@@ -141,10 +145,10 @@ class RegistroDispositivoControllerIT {
     @BeforeEach
     public void setUp() {
         limparModeloCanonicoVolatil();
-        cadastroContaRepositorio.findAll()
-                .forEach(cadastroConta -> sincronizacaoModeloMultiappService.removerCadastro(cadastroConta.getCadastroId()));
+        cadastroContaJpaRepositorio.findAll()
+                .forEach(cadastroConta -> sincronizacaoModeloMultiapp.removerCadastro(cadastroConta.getCadastroId()));
         limparModeloCanonicoVolatil();
-        cadastroContaRepositorio.deleteAll();
+        cadastroContaJpaRepositorio.deleteAll();
         codigoCapturador().limpar();
         codigosCadastroEmail.clear();
         codigosCadastroTelefone.clear();
@@ -833,7 +837,7 @@ class RegistroDispositivoControllerIT {
 
     private CadastroConta salvarCadastroContaComSincronizacao(final CadastroConta cadastroConta) {
         CadastroConta salvo = cadastroContaRepositorio.save(cadastroConta);
-        sincronizacaoModeloMultiappService.sincronizarCadastro(salvo);
+        sincronizacaoModeloMultiapp.sincronizarCadastro(salvo);
         return salvo;
     }
 

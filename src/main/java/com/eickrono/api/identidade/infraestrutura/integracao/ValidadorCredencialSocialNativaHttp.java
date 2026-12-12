@@ -43,7 +43,9 @@ public class ValidadorCredencialSocialNativaHttp implements ValidadorCredencialS
     }
 
     @Override
-    public CredencialSocialNativaValidada validar(final String provedor, final String tokenExterno) {
+    public CredencialSocialNativaValidada validar(final String provedor,
+                                                  final String tokenExterno,
+                                                  final String nonceEsperado) {
         ProvedorVinculoSocial provedorSocial = ProvedorVinculoSocial.fromAlias(provedor)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -52,7 +54,7 @@ public class ValidadorCredencialSocialNativaHttp implements ValidadorCredencialS
         String tokenNormalizado = normalizarObrigatorio(tokenExterno, "tokenExterno");
         return switch (provedorSocial) {
             case GOOGLE -> validarGoogle(tokenNormalizado);
-            case APPLE -> validarApple(tokenNormalizado);
+            case APPLE -> validarApple(tokenNormalizado, nonceEsperado);
             default -> throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Provedor social nao suportado para autenticacao nativa."
@@ -108,7 +110,11 @@ public class ValidadorCredencialSocialNativaHttp implements ValidadorCredencialS
         }
     }
 
-    private CredencialSocialNativaValidada validarApple(final String tokenExterno) {
+    private CredencialSocialNativaValidada validarApple(final String tokenExterno, final String nonceEsperado) {
+        if (!StringUtils.hasText(nonceEsperado)) {
+            throw tokenSocialInvalido();
+        }
+        String nonceNormalizado = nonceEsperado.trim();
         try {
             JwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.getAppleJwkSetUri()).build();
             Jwt jwt = decoder.decode(tokenExterno);
@@ -119,6 +125,10 @@ public class ValidadorCredencialSocialNativaHttp implements ValidadorCredencialS
             validarAudiencia("apple", jwt.getAudience(), properties.getAppleAudienciasPermitidas());
             String identificadorExterno = normalizarTexto(jwt.getSubject());
             if (!StringUtils.hasText(identificadorExterno)) {
+                throw tokenSocialInvalido();
+            }
+            Object nonceRecebido = jwt.getClaims().get("nonce");
+            if (!(nonceRecebido instanceof String nonce) || !Objects.equals(nonceNormalizado, nonce)) {
                 throw tokenSocialInvalido();
             }
             String email = normalizarEmail(jwt.getClaimAsString("email"));

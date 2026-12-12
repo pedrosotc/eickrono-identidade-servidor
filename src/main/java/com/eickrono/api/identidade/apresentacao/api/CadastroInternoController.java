@@ -34,12 +34,17 @@ public class CadastroInternoController {
 
     private final CadastroContaInternaServico servico;
     private final com.eickrono.api.identidade.infraestrutura.configuracao.ValidadorChamadaInterna validadorChamadaInterna;
+    private final String clienteThimisu;
 
     public CadastroInternoController(final CadastroContaInternaServico servico,
                                      final IntegracaoInternaProperties integracaoInternaProperties,
                                      final com.eickrono.api.identidade.infraestrutura.configuracao.ValidadorChamadaInterna validadorChamadaInterna) {
         this.servico = Objects.requireNonNull(servico, "servico é obrigatório");
-        Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório");
+        this.clienteThimisu = Objects.requireNonNull(
+                Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório")
+                        .getClienteThimisu(),
+                "integracao.interna.cliente-thimisu é obrigatório"
+        );
         this.validadorChamadaInterna = Objects.requireNonNull(validadorChamadaInterna, "validadorChamadaInterna é obrigatório");
     }
 
@@ -54,7 +59,7 @@ public class CadastroInternoController {
                                                     @RequestHeader(value = HEADER_CLIENT_USER_AGENT, required = false)
                                                     final String userAgentSolicitante,
                                                     @Valid @RequestBody final CriarCadastroInternoApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController");
+        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController", clienteThimisu);
         CadastroInternoRealizado cadastro = servico.cadastrar(
                 request.nomeCompleto(),
                 request.emailPrincipal(),
@@ -74,7 +79,7 @@ public class CadastroInternoController {
             @AuthenticationPrincipal final Jwt jwt,
             @PathVariable final UUID cadastroId,
             @Valid @RequestBody final ConfirmarEmailCadastroInternoApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController");
+        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController", clienteThimisu);
         ConfirmacaoEmailCadastroInternoRealizada confirmacao = servico.confirmarEmail(cadastroId, request.codigo());
         return ConfirmacaoEmailCadastroInternoApiResposta.de(confirmacao);
     }
@@ -85,7 +90,7 @@ public class CadastroInternoController {
             @RequestHeader(HEADER_SEGREDO_INTERNO) final String segredoInterno,
             @AuthenticationPrincipal final Jwt jwt,
             @PathVariable final UUID cadastroId) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController");
+        validadorChamadaInterna.validar(segredoInterno, jwt, "CadastroInternoController", clienteThimisu);
         servico.reenviarCodigoEmail(cadastroId);
     }
 }

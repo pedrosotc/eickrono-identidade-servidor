@@ -1,8 +1,8 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
-import java.util.LinkedHashSet;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Objects;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -17,39 +17,41 @@ public final class ValidadorChamadaInterna {
     private static final Logger LOGGER = LoggerFactory.getLogger(ValidadorChamadaInterna.class);
 
     private final String segredoInternoEsperado;
-    private final Set<String> clientesPermitidos;
 
     public ValidadorChamadaInterna(final IntegracaoInternaProperties properties) {
         IntegracaoInternaProperties configuracao = Objects.requireNonNull(properties, "properties é obrigatório");
-        this.segredoInternoEsperado = Objects.requireNonNull(
-                configuracao.getSegredo(),
-                "integracao.interna.segredo é obrigatório");
-        this.clientesPermitidos = Set.copyOf(new LinkedHashSet<>(configuracao.getClientesPermitidos()));
-        if (clientesPermitidos.isEmpty()) {
-            throw new IllegalStateException("integracao.interna.clientes-permitidos deve possuir ao menos um client_id.");
+        String segredo = configuracao.getSegredo();
+        if (!StringUtils.hasText(segredo)) {
+            throw new IllegalStateException("integracao.interna.segredo é obrigatório.");
         }
+        this.segredoInternoEsperado = segredo;
     }
 
-    public void validar(final String segredoInformado, final Jwt jwt, final String componente) {
+    public void validar(final String segredoInformado,
+                        final Jwt jwt,
+                        final String componente,
+                        final String clientePermitido) {
         validarSegredo(segredoInformado, componente);
-        validarCliente(jwt, componente);
+        validarCliente(jwt, componente, Objects.requireNonNull(clientePermitido, "clientePermitido é obrigatório"));
     }
 
     private void validarSegredo(final String segredoInformado, final String componente) {
-        if (!Objects.equals(segredoInternoEsperado, segredoInformado)) {
+        if (segredoInformado == null || !MessageDigest.isEqual(
+                segredoInternoEsperado.getBytes(StandardCharsets.UTF_8),
+                segredoInformado.getBytes(StandardCharsets.UTF_8))) {
             LOGGER.warn("Segredo interno invalido em {}.", componente);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Segredo interno invalido");
         }
     }
 
-    private void validarCliente(final Jwt jwt, final String componente) {
+    private void validarCliente(final Jwt jwt, final String componente, final String clientePermitido) {
         if (jwt == null) {
             LOGGER.warn("JWT interno ausente em {}.", componente);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "JWT interno obrigatorio");
         }
         String clienteChamador = extrairClienteChamador(jwt);
-        if (!clientesPermitidos.contains(clienteChamador)) {
-            LOGGER.warn("Cliente interno nao autorizado em {}. azp={}", componente, clienteChamador);
+        if (!clientePermitido.equals(clienteChamador)) {
+            LOGGER.warn("Cliente interno nao autorizado em {}.", componente);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cliente interno nao autorizado");
         }
     }

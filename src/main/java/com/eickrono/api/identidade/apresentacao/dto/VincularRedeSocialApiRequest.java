@@ -1,14 +1,13 @@
 package com.eickrono.api.identidade.apresentacao.dto;
 
+import jakarta.validation.constraints.NotBlank;
+
 public record VincularRedeSocialApiRequest(
-        String tokenExterno,
+        @NotBlank String tokenExterno,
+        String nonceEsperado,
         String aplicacaoId,
         String nomeExibicaoExterno,
         String urlAvatarExterno,
-        String identificadorExterno,
-        String nomeUsuarioExterno,
-        String email,
-        String nomeCompleto,
         Boolean avatarPreferido
 ) {
 }

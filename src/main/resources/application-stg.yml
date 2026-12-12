@@ -5,7 +5,7 @@ spring:
   datasource:
     url: jdbc:postgresql://banco-postgres:5432/eickrono_identidade_stg
     username: eickrono_stg
-    password: senhaSuperSeguraStg
+    password: ${SPRING_DATASOURCE_PASSWORD}
   jpa:
     properties:
       hibernate:
@@ -23,9 +23,9 @@ seguranca:
   mtls:
     habilitado: true
     keystore-arquivo: classpath:certificados/stg-servidor.p12
-    keystore-senha: senhaCertificadoStg
+    keystore-senha: ${SEGURANCA_MTLS_KEYSTORE_SENHA}
     truststore-arquivo: classpath:certificados/stg-truststore.p12
-    truststore-senha: senhaTruststoreStg
+    truststore-senha: ${SEGURANCA_MTLS_TRUSTSTORE_SENHA}
   cors:
     origens-permitidas:
       - https://stg-app.eickrono.com.br
@@ -33,16 +33,16 @@ seguranca:
 documentacao:
   swagger:
     usuario: swagger
-    senha: Sw9@Qm2!Tx7#Lp4$Vz8Kr
+    senha: ${DOCUMENTACAO_SWAGGER_SENHA}
     ips-permitidos:
       - 10.0.0.10
       - 10.0.0.11
 
 springdoc:
   api-docs:
-    enabled: true
+    enabled: false
   swagger-ui:
-    enabled: true
+    enabled: false
 
 logging:
   level:
@@ -68,30 +68,8 @@ identidade:
   seguranca:
     app:
       modo-observacao: true
-  atestacao:
-    app:
-      permitir-validacao-local-sem-provedor-oficial: ${IDENTIDADE_ATESTACAO_APP_PERMITIR_VALIDACAO_LOCAL_SEM_PROVEDOR_OFICIAL:true}
-      google:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_HABILITADO:false}
-      apple:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_APPLE_HABILITADO:false}
   cadastro:
     tolerar-falha-disponibilidade-central: true
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:18080}
-        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-  sessao:
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:18080}
-        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-stg}
-        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
-        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:autenticacao-servidor}
-        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
-        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-stg}
-        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
   dispositivo:
     token:
       segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}

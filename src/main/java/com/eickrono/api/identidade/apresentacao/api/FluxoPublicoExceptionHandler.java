@@ -20,12 +20,10 @@ public class FluxoPublicoExceptionHandler {
     public ResponseEntity<ErroFluxoPublicoApiResposta> tratarFluxoPublico(final FluxoPublicoException exception,
                                                                           final HttpServletRequest request) {
         LOGGER.warn(
-                "fluxo_publico_exception path={} method={} codigo={} status={} detalhes={}",
-                request.getRequestURI(),
+                "fluxo_publico_exception method={} codigo={} status={}",
                 request.getMethod(),
                 exception.getCodigo(),
-                exception.getStatus().value(),
-                exception.getDetalhes()
+                exception.getStatus().value()
         );
         return ResponseEntity.status(exception.getStatus())
                 .body(new ErroFluxoPublicoApiResposta(
@@ -40,11 +38,9 @@ public class FluxoPublicoExceptionHandler {
                                                                            final HttpServletRequest request) {
         String mensagem = Objects.requireNonNullElse(exception.getReason(), "Não foi possível concluir a solicitação.");
         LOGGER.warn(
-                "fluxo_publico_response_status path={} method={} status={} motivo={}",
-                request.getRequestURI(),
+                "fluxo_publico_response_status method={} status={}",
                 request.getMethod(),
-                exception.getStatusCode().value(),
-                mensagem
+                exception.getStatusCode().value()
         );
         return ResponseEntity.status(exception.getStatusCode())
                 .body(new ErroFluxoPublicoApiResposta("fluxo_publico_erro", mensagem, null));

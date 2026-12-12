@@ -4,12 +4,10 @@ import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 /**
- * Implementação padrão que apenas loga o envio de código por e-mail.
+ * Implementação selecionada quando o fornecedor de e-mail está configurado como log.
  */
-@Component
 public class CanalEnvioCodigoEmailLog implements CanalEnvioCodigo {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CanalEnvioCodigoEmailLog.class);
@@ -21,6 +19,6 @@ public class CanalEnvioCodigoEmailLog implements CanalEnvioCodigo {
 
     @Override
     public void enviar(RegistroDispositivo registro, String destino, String codigo) {
-        LOGGER.info("Enviando código E-mail para {} (registro={}) - código={}", destino, registro.getId(), codigo);
+        LOGGER.info("Entrega de código por e-mail simulada pelo provedor de log; valor omitido.");
     }
 }

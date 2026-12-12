@@ -1,7 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
-import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -21,14 +21,14 @@ final class FormatadorContextoEmailFluxoPublico {
     private FormatadorContextoEmailFluxoPublico() {
     }
 
-    static String descreverOrigem(final CadastroEmailProperties properties,
+    static String descreverOrigem(final PoliticaEmailCadastro properties,
                                   final ContextoSolicitacaoFluxoPublico contextoSolicitacao) {
         ContextoSolicitacaoFluxoPublico contexto = contextoSolicitacao == null
                 ? new ContextoSolicitacaoFluxoPublico(null, null, null, null, null, null, null)
                 : contextoSolicitacao.sanitizado();
         String base = montarBaseExibicao(contexto);
         if (base == null) {
-            return Objects.requireNonNullElse(properties.getNomeAplicacao(), "Eickrono");
+            return Objects.requireNonNullElse(properties.nomeAplicacao(), "Eickrono");
         }
         if (ambienteVisivel(contexto.ambienteExibicao())) {
             return base + " [" + contexto.ambienteExibicao() + "]";

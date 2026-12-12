@@ -62,12 +62,26 @@ public final class ClienteTokenBackchannelPerfilKeycloak {
                     new HttpEntity<>(corpoRequisicao(), cabecalhosFormulario()),
                     JsonNode.class
             );
-            if (payload == null || !payload.hasNonNull("access_token")) {
+            JsonNode accessToken = payload == null ? null : payload.get("access_token");
+            if (accessToken == null || !accessToken.isTextual() || !StringUtils.hasText(accessToken.asText())) {
                 throw new IllegalStateException("Falha ao obter access token interno para o backchannel de perfil.");
             }
-            this.tokenAtual = payload.path("access_token").asText();
-            long expiresIn = payload.path("expires_in").asLong(60L);
-            this.tokenExpiraEm = Instant.now().plusSeconds(expiresIn);
+
+            JsonNode expiresInNode = payload.get("expires_in");
+            long expiresIn = 60L;
+            if (expiresInNode != null) {
+                if (!expiresInNode.isIntegralNumber() || !expiresInNode.canConvertToLong()) {
+                    throw new IllegalStateException("Falha ao obter access token interno para o backchannel de perfil.");
+                }
+                expiresIn = expiresInNode.asLong();
+            }
+            if (expiresIn <= 0) {
+                throw new IllegalStateException("Falha ao obter access token interno para o backchannel de perfil.");
+            }
+
+            Instant tokenExpiraEm = Instant.now().plusSeconds(expiresIn);
+            this.tokenAtual = accessToken.asText();
+            this.tokenExpiraEm = tokenExpiraEm;
             return tokenAtual;
         }
     }
@@ -92,9 +106,12 @@ public final class ClienteTokenBackchannelPerfilKeycloak {
     }
 
     private static String obrigatorio(final String valor, final String propriedade) {
-        if (!StringUtils.hasText(valor)) {
-            throw new IllegalStateException(propriedade + " é obrigatório.");
+        String valorNormalizado = valor == null ? "" : valor.trim();
+        if (!StringUtils.hasText(valorNormalizado)
+                || "CHANGE_ME".equalsIgnoreCase(valorNormalizado)
+                || "local-client-secret".equalsIgnoreCase(valorNormalizado)) {
+            throw new IllegalStateException(propriedade + " é obrigatório e não pode usar valor de exemplo.");
         }
-        return valor.trim();
+        return valorNormalizado;
     }
 }

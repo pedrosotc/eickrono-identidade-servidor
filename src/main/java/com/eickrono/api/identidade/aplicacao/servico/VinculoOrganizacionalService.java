@@ -1,8 +1,8 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.apresentacao.dto.VinculoOrganizacionalDto;
-import com.eickrono.api.identidade.apresentacao.dto.VinculosOrganizacionaisDto;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculoOrganizacionalResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculosOrganizacionaisResultado;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
 import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
 import java.util.List;
@@ -32,21 +32,33 @@ public class VinculoOrganizacionalService {
         );
     }
 
+    /**
+     * Consulta os vínculos organizacionais associados ao perfil do usuário.
+     *
+     * @param jwt token autenticado do qual é extraído o identificador remoto.
+     * @return resultado de aplicação com os vínculos encontrados, possivelmente vazio.
+     */
     @Transactional(readOnly = true)
-    public VinculosOrganizacionaisDto listar(final Jwt jwt) {
+    public VinculosOrganizacionaisResultado listar(final Jwt jwt) {
         String sub = Objects.requireNonNull(jwt, "jwt é obrigatório").getSubject();
-        List<VinculoOrganizacionalDto> vinculos = clienteContextoPessoaPerfilSistema.buscarPorSub(sub)
+        List<VinculoOrganizacionalResultado> vinculos = clienteContextoPessoaPerfilSistema.buscarPorSub(sub)
                 .map(ContextoPessoaPerfilSistema::perfilSistemaId)
                 .map(vinculoOrganizacionalRepositorio::findAllByPerfilSistemaIdOrderByCriadoEmAsc)
                 .stream()
                 .flatMap(List::stream)
                 .map(this::montarItem)
                 .toList();
-        return new VinculosOrganizacionaisDto(vinculos);
+        return new VinculosOrganizacionaisResultado(vinculos);
     }
 
-    private VinculoOrganizacionalDto montarItem(final VinculoOrganizacional vinculo) {
-        return new VinculoOrganizacionalDto(
+    /**
+     * Converte o modelo de domínio no resultado consumido pelo adaptador de entrada.
+     *
+     * @param vinculo vínculo organizacional persistido no domínio.
+     * @return item de resultado independente do transporte HTTP.
+     */
+    private VinculoOrganizacionalResultado montarItem(final VinculoOrganizacional vinculo) {
+        return new VinculoOrganizacionalResultado(
                 vinculo.getOrganizacaoId(),
                 vinculo.getNomeOrganizacao(),
                 vinculo.getConviteCodigo(),

@@ -1,52 +1,23 @@
 package com.eickrono.api.identidade.apresentacao.api;
 
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import com.eickrono.api.identidade.AplicacaoApiIdentidade;
-import com.eickrono.api.identidade.aplicacao.modelo.AvatarCadastroConfirmado;
-import com.eickrono.api.identidade.aplicacao.modelo.CadastroInternoRealizado;
-import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroPublicoRealizada;
-import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
-import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialNativaValidada;
-import com.eickrono.api.identidade.aplicacao.modelo.PerfilSistemaProjetoPorEmailResolvido;
-import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
-import com.eickrono.api.identidade.aplicacao.servico.AtestacaoAppServico;
-import com.eickrono.api.identidade.aplicacao.servico.AvaliacaoSegurancaAplicativoService;
-import com.eickrono.api.identidade.aplicacao.servico.AutenticacaoSessaoInternaServico;
-import com.eickrono.api.identidade.aplicacao.servico.AvatarSocialProjetoJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico;
-import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.aplicacao.servico.ConviteOrganizacionalService;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.RecuperacaoSenhaService;
-import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
-import com.eickrono.api.identidade.aplicacao.servico.ResolvedorProjetoFluxoPublicoJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.ValidadorCredencialSocialNativa;
-import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.aplicacao.modelo.RecuperacaoSenhaIniciada;
-import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
-import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
-import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
-import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
-import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
-import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,14 +27,46 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.springframework.web.server.ResponseStatusException;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.eq;
-import static org.mockito.Mockito.anyString;
+
+import com.eickrono.api.identidade.AplicacaoApiIdentidade;
+import com.eickrono.api.identidade.aplicacao.modelo.AvatarCadastroConfirmado;
+import com.eickrono.api.identidade.aplicacao.modelo.CadastroInternoRealizado;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroPublicoRealizada;
+import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
+import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
+import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialNativaValidada;
+import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
+import com.eickrono.api.identidade.aplicacao.modelo.PerfilSistemaProjetoPorEmailResolvido;
+import com.eickrono.api.identidade.aplicacao.modelo.PreferenciaAvatarProjeto;
+import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
+import com.eickrono.api.identidade.aplicacao.modelo.RecuperacaoSenhaIniciada;
+import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
+import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarFormasAcessoUsuarioPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarPreferenciaAvatarProjetoPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.LocalizarPerfilSistemaProjetoPorEmailPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.servico.AutenticacaoSessaoInternaServico;
+import com.eickrono.api.identidade.aplicacao.servico.AvaliacaoSegurancaAplicativoService;
+import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
+import com.eickrono.api.identidade.aplicacao.servico.ConviteOrganizacionalService;
+import com.eickrono.api.identidade.aplicacao.servico.RecuperacaoSenhaService;
+import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
+import com.eickrono.api.identidade.aplicacao.servico.ResolvedorProjetoFluxoPublicoJdbc;
+import com.eickrono.api.identidade.aplicacao.servico.ValidadorCredencialSocialNativa;
+import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
+import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
+import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
+import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 
 @SpringBootTest(classes = AplicacaoApiIdentidade.class)
 @AutoConfigureMockMvc
@@ -78,7 +81,7 @@ class FluxoPublicoControllerIT {
     private CadastroContaInternaServico cadastroContaInternaServico;
 
     @MockBean
-    private AtestacaoAppServico atestacaoAppServico;
+    private ClienteAutenticacaoSessao clienteAutenticacaoSessao;
 
     @MockBean
     private AvaliacaoSegurancaAplicativoService avaliacaoSegurancaAplicativoService;
@@ -102,20 +105,20 @@ class FluxoPublicoControllerIT {
     private ResolvedorProjetoFluxoPublicoJdbc resolvedorProjetoFluxoPublico;
 
     @MockBean
-    private LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
+    private LocalizarPerfilSistemaProjetoPorEmailPortaEntrada localizadorPerfilSistemaProjetoPorEmail;
 
     @MockBean
-    private LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
+    private ConsultarFormasAcessoUsuarioPortaEntrada consultarFormasAcessoUsuario;
 
     @MockBean
     private ValidadorCredencialSocialNativa validadorCredencialSocialNativa;
 
     @MockBean
-    private AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private ConsultarPreferenciaAvatarProjetoPortaEntrada consultarPreferenciaAvatarProjeto;
 
     @BeforeEach
     void setUp() {
-        when(atestacaoAppServico.validarComprovante(org.mockito.ArgumentMatchers.any()))
+        when(clienteAutenticacaoSessao.validarAtestacaoApp(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new com.eickrono.api.identidade.aplicacao.modelo.ValidacaoAtestacaoAppConcluida(
                         null,
                         com.eickrono.api.identidade.aplicacao.modelo.ValidacaoOficialAtestacaoAppResultado.naoExecutada(
@@ -126,13 +129,7 @@ class FluxoPublicoControllerIT {
         org.mockito.Mockito.doAnswer(invocacao -> new com.eickrono.api.identidade.aplicacao.modelo
                         .AvaliacaoSegurancaAplicativoRealizada(false, true, 0, java.util.List.of()))
                 .when(avaliacaoSegurancaAplicativoService)
-                .avaliar(
-                        org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.anyString()
-                );
+                .avaliar(org.mockito.ArgumentMatchers.any());
         when(registroDispositivoLoginSilenciosoService.registrar(
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()))
@@ -152,9 +149,9 @@ class FluxoPublicoControllerIT {
                 ));
         when(localizadorPerfilSistemaProjetoPorEmail.localizar(any(), anyString()))
                 .thenReturn(Optional.empty());
-        when(localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(anyString(), anyString()))
+        when(consultarFormasAcessoUsuario.localizarSubPorFormaSocial(anyString(), anyString()))
                 .thenReturn(Optional.empty());
-        when(validadorCredencialSocialNativa.validar(eq("google"), anyString()))
+        when(validadorCredencialSocialNativa.validar(eq("google"), anyString(), any()))
                 .thenReturn(new CredencialSocialNativaValidada(
                         ProvedorVinculoSocial.GOOGLE,
                         "google-user-123",
@@ -163,7 +160,7 @@ class FluxoPublicoControllerIT {
                         "Pessoa Google",
                         "https://img/google.png"
                 ));
-        when(validadorCredencialSocialNativa.validar(eq("apple"), anyString()))
+        when(validadorCredencialSocialNativa.validar(eq("apple"), anyString(), any()))
                 .thenReturn(new CredencialSocialNativaValidada(
                         ProvedorVinculoSocial.APPLE,
                         "apple-user-123",
@@ -172,8 +169,8 @@ class FluxoPublicoControllerIT {
                         "Estudiante Meduba",
                         null
                 ));
-        when(avatarSocialProjetoJdbc.buscarPreferencia(anyString(), any()))
-                .thenReturn(AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto.vazia());
+        when(consultarPreferenciaAvatarProjeto.consultar(anyString(), any()))
+                .thenReturn(PreferenciaAvatarProjeto.vazia());
     }
 
     @Test
@@ -316,7 +313,7 @@ class FluxoPublicoControllerIT {
 
     @Test
     void deveMapearFalhaDeAutenticacaoSocialSemUsarCredenciaisInvalidas() throws Exception {
-        when(validadorCredencialSocialNativa.validar("google", "google-access-token"))
+        when(validadorCredencialSocialNativa.validar("google", "google-access-token", null))
                 .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token social rejeitado"));
 
         mockMvc.perform(post("/api/publica/sessoes/sociais")
@@ -383,8 +380,6 @@ class FluxoPublicoControllerIT {
                                   "aplicacaoId": "eickrono-thimisu-app",
                                   "provedor": "apple",
                                   "tokenExterno": "apple-id-token",
-                                  "identificadorExterno": "apple-user-123",
-                                  "email": "estudiantemeduba@gmail.com",
                                   "nomeUsuarioExterno": "estudiantemeduba",
                                   "nomeCompleto": "Estudiante Meduba",
                                   "urlAvatarExterno": "https://img/apple.png",
@@ -428,6 +423,10 @@ class FluxoPublicoControllerIT {
                 .andExpect(jsonPath("$.detalhes.acaoSugerida").value("ENTRAR_E_VINCULAR"))
                 .andExpect(jsonPath("$.detalhes.loginSugerido").value("pedroso_tc"))
                 .andExpect(jsonPath("$.detalhes.emailContaExistente").value("estudiantemeduba@gmail.com"));
+        verify(validadorCredencialSocialNativa).validar(
+                "apple",
+                "apple-id-token",
+                "ZGVzYWZpbw==");
         verify(autenticacaoSessaoInternaServico, never()).autenticarSocial(anyString(), anyString());
     }
 
@@ -483,7 +482,7 @@ class FluxoPublicoControllerIT {
 
     @Test
     void deveEmitirSessaoSocialQuandoIdentidadeJaEstaVinculadaLocalmente() throws Exception {
-        when(localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(
+        when(consultarFormasAcessoUsuario.localizarSubPorFormaSocial(
                 "APPLE",
                 "apple-user-123"
         )).thenReturn(Optional.of("sub-estudiante"));
@@ -497,8 +496,8 @@ class FluxoPublicoControllerIT {
                         "perfil-estudiante",
                         "LIBERADO"
                 )));
-        when(avatarSocialProjetoJdbc.buscarPreferencia("sub-estudiante", 7L))
-                .thenReturn(new AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto(
+        when(consultarPreferenciaAvatarProjeto.consultar("sub-estudiante", 7L))
+                .thenReturn(new PreferenciaAvatarProjeto(
                         "SOCIAL",
                         "https://cdn.eickrono.test/apple-avatar.png",
                         "avatar-social-v1",
@@ -521,8 +520,6 @@ class FluxoPublicoControllerIT {
                                   "aplicacaoId": "eickrono-thimisu-app",
                                   "provedor": "apple",
                                   "tokenExterno": "apple-id-token",
-                                  "identificadorExterno": "apple-user-123",
-                                  "email": "estudiantemeduba@gmail.com",
                                   "nomeUsuarioExterno": "estudiantemeduba",
                                   "nomeCompleto": "Estudiante Meduba",
                                   "dispositivo": {
@@ -673,8 +670,8 @@ class FluxoPublicoControllerIT {
                         "refresh-token",
                         3600
                 ));
-        when(avatarSocialProjetoJdbc.buscarPreferencia("sub-ana-souza", 7L))
-                .thenReturn(new AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto(
+        when(consultarPreferenciaAvatarProjeto.consultar("sub-ana-souza", 7L))
+                .thenReturn(new PreferenciaAvatarProjeto(
                         "URL_EXTERNA",
                         "https://cdn.eickrono.test/thimisu-avatar.png",
                         "avatar-upload-v2",
@@ -766,6 +763,7 @@ class FluxoPublicoControllerIT {
                 anyString(),
                 nullable(String.class),
                 nullable(ContextoSolicitacaoFluxoPublico.class),
+                anyList(),
                 anyList()
         );
 
@@ -788,6 +786,16 @@ class FluxoPublicoControllerIT {
                                   "aceitouTermos": true,
                                   "aceitouPrivacidade": true,
                                   "plataformaApp": "IOS",
+                                  "vinculosSociaisConfirmados": [
+                                    {
+                                      "provedor": "google",
+                                      "tokenExterno": "google-access-token",
+                                      "nomeUsuarioExterno": "nome-nao-confiavel",
+                                      "nomeCompleto": "Nome nao confiavel",
+                                      "urlAvatarExterno": "https://nao-confiavel.test/avatar.png",
+                                      "avatarPreferido": false
+                                    }
+                                  ],
                                   "avataresCadastroConfirmados": [
                                     {
                                       "origem": "THIMISU",
@@ -847,6 +855,15 @@ class FluxoPublicoControllerIT {
                 eq("127.0.0.1"),
                 nullable(String.class),
                 isNull(),
+                argThat((List<VinculoSocialConfirmadoCadastro> vinculos) ->
+                        vinculos.size() == 1
+                                && "google".equals(vinculos.getFirst().provedor())
+                                && "google-user-123".equals(vinculos.getFirst().identificadorExterno())
+                                && "google".equals(vinculos.getFirst().nomeUsuarioExterno())
+                                && "google@eickrono.com".equals(vinculos.getFirst().email())
+                                && "Pessoa Google".equals(vinculos.getFirst().nomeCompleto())
+                                && "https://img/google.png".equals(vinculos.getFirst().urlAvatarExterno())
+                                && !vinculos.getFirst().avatarPreferido()),
                 argThat((List<AvatarCadastroConfirmado> avatares) ->
                         avatares.size() == 1
                                 && "THIMISU".equals(avatares.getFirst().origem())
@@ -855,6 +872,7 @@ class FluxoPublicoControllerIT {
                                 && "YWJjZGU=".equals(avatares.getFirst().conteudoBase64())
                                 && avatares.getFirst().preferido())
         );
+        verify(validadorCredencialSocialNativa).validar("google", "google-access-token", null);
     }
 
     @Test
@@ -893,6 +911,7 @@ class FluxoPublicoControllerIT {
                 anyString(),
                 nullable(String.class),
                 nullable(ContextoSolicitacaoFluxoPublico.class),
+                anyList(),
                 anyList()
         );
 
@@ -981,7 +1000,8 @@ class FluxoPublicoControllerIT {
                         "Eickrono",
                         "STG"
                 )),
-                eq(List.of())
+                eq(List.<VinculoSocialConfirmadoCadastro>of()),
+                eq(List.<AvatarCadastroConfirmado>of())
         );
     }
 
@@ -1021,6 +1041,7 @@ class FluxoPublicoControllerIT {
                 anyString(),
                 nullable(String.class),
                 nullable(ContextoSolicitacaoFluxoPublico.class),
+                anyList(),
                 anyList()
         );
 
@@ -1107,7 +1128,8 @@ class FluxoPublicoControllerIT {
                         "Eickrono",
                         "STG"
                 )),
-                eq(List.of())
+                eq(List.<VinculoSocialConfirmadoCadastro>of()),
+                eq(List.<AvatarCadastroConfirmado>of())
         );
     }
 

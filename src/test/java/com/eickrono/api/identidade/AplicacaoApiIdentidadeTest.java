@@ -70,6 +70,32 @@ class AplicacaoApiIdentidadeTest {
         assertThat(jwt.getExpiresAt()).isAfter(Instant.now());
     }
 
+    /**
+     * Confirma que uma assinatura válida não permite aceitar um token de outro emissor.
+     * @throws Exception se a infraestrutura de teste não puder assinar o JWT.
+     */
+    @Test
+    void deveRecusarJwtDeOutroEmissor() throws Exception {
+        RSAKey chave = InfraestruturaTesteIdentidade.obterRsaKey();
+        Instant emissao = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(UUID.randomUUID().toString())
+                .issuer("https://emissor-nao-confiavel.invalid")
+                .subject("usuario-de-teste")
+                .audience(EXPECTED_AUDIENCE)
+                .issueTime(Date.from(emissao))
+                .notBeforeTime(Date.from(emissao.minusSeconds(5)))
+                .expirationTime(Date.from(emissao.plusSeconds(300)))
+                .build();
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(chave.getKeyID()).build(),
+                claims);
+        jwt.sign(new RSASSASigner(chave));
+
+        assertThatThrownBy(() -> jwtDecoder.decode(jwt.serialize()))
+                .isInstanceOf(JwtException.class);
+    }
+
     @Test
     void deveRecusarJwtComAssinaturaNaoReconhecida() throws Exception {
         RSAKey outraChave = gerarChaveJwt();

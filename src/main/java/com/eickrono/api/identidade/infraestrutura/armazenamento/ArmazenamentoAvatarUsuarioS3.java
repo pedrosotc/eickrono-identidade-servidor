@@ -60,10 +60,7 @@ public class ArmazenamentoAvatarUsuarioS3 implements ArmazenamentoAvatarUsuario 
                 .build();
         try {
             LOGGER.info(
-                    "qa_avatar_storage_s3_inicio bucket={} storageKey={} contentType={} tamanhoBytes={}",
-                    bucket(),
-                    storageKey,
-                    contentType,
+                    "qa_avatar_storage_s3_inicio tamanhoBytes={}",
                     conteudo.length
             );
             s3Client.putObject(request, RequestBody.fromBytes(conteudo));
@@ -71,9 +68,7 @@ public class ArmazenamentoAvatarUsuarioS3 implements ArmazenamentoAvatarUsuario 
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Nao foi possivel armazenar avatar.", ex);
         }
         LOGGER.info(
-                "qa_avatar_storage_s3_fim bucket={} storageKey={} tamanhoBytes={}",
-                bucket(),
-                storageKey,
+                "qa_avatar_storage_s3_fim tamanhoBytes={}",
                 conteudo.length
         );
         return new ArquivoAvatarArmazenado(

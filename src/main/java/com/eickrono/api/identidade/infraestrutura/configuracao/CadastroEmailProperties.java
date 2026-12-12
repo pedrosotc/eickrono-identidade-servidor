@@ -1,9 +1,10 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaEmailCadastro;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "identidade.cadastro.email")
-public class CadastroEmailProperties {
+public class CadastroEmailProperties implements PoliticaEmailCadastro {
 
     private String fornecedor = "log";
     private String remetente = "no-reply@eickrono.local";
@@ -67,5 +68,41 @@ public class CadastroEmailProperties {
 
     public void setAssuntoTentativaCadastroEmailExistente(final String assuntoTentativaCadastroEmailExistente) {
         this.assuntoTentativaCadastroEmailExistente = assuntoTentativaCadastroEmailExistente;
+    }
+
+    /** @return remetente configurado para mensagens de e-mail. */
+    @Override
+    public String remetente() {
+        return getRemetente();
+    }
+
+    /** @return endereço opcional de resposta configurado. */
+    @Override
+    public String responderPara() {
+        return getResponderPara();
+    }
+
+    /** @return assunto configurado para confirmação de cadastro. */
+    @Override
+    public String assuntoCadastro() {
+        return getAssunto();
+    }
+
+    /** @return assunto configurado para recuperação de senha. */
+    @Override
+    public String assuntoRecuperacaoSenha() {
+        return getAssuntoRecuperacaoSenha();
+    }
+
+    /** @return assunto configurado para tentativas de cadastro existentes. */
+    @Override
+    public String assuntoTentativaCadastroEmailExistente() {
+        return getAssuntoTentativaCadastroEmailExistente();
+    }
+
+    /** @return nome de exibição configurado da aplicação. */
+    @Override
+    public String nomeAplicacao() {
+        return getNomeAplicacao();
     }
 }

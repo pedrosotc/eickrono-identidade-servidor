@@ -49,7 +49,7 @@ public class PerfilDominioBackchannelProperties {
         private String urlBase = "http://localhost:8080";
         private String realm = "eickrono";
         private String clientId = "eickrono-autenticacao-interno";
-        private String clientSecret = "CHANGE_ME";
+        private String clientSecret = "";
         private Duration timeout = Duration.ofSeconds(5);
 
         public String getUrlBase() {

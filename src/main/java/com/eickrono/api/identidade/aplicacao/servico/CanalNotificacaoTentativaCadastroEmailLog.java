@@ -14,10 +14,6 @@ public class CanalNotificacaoTentativaCadastroEmailLog implements CanalNotificac
         if (email.isBlank()) {
             throw new IllegalArgumentException("emailPrincipal é obrigatório");
         }
-        LOGGER.info(
-                "Tentativa de cadastro detectada para e-mail já vinculado: {}. "
-                        + "Um aviso neutro deveria ser enviado ao titular do endereço.",
-                email
-        );
+        LOGGER.info("Tentativa de cadastro detectada para e-mail já vinculado; aviso neutro pendente.");
     }
 }

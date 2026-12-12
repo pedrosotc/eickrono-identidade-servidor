@@ -10,20 +10,23 @@ spring:
   main:
     allow-bean-definition-overriding: true
 
+integracao:
+  perfil:
+    jwt-interno:
+      client-secret: teste-backchannel-segredo
+  interna:
+    segredo: local-internal-secret
+
 logging:
   level:
     root: INFO
     com.eickrono.api.identidade: DEBUG
 
 identidade:
-  atestacao:
-    app:
-      numero-projeto-nuvem-android: "123456789"
-      permitir-validacao-local-sem-provedor-oficial: true
   dispositivo:
     onboarding:
       sms-habilitado: true
-      sms-fornecedor: teste
+      sms-fornecedor: log
     offline:
       permitido: true
       tempo-maximo-minutos: 720

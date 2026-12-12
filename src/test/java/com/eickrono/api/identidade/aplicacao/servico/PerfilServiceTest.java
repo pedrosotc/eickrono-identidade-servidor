@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.apresentacao.dto.PerfilDto;
+import com.eickrono.api.identidade.aplicacao.modelo.PerfilIdentidadeResultado;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -42,7 +42,7 @@ class PerfilServiceTest {
     void deveRetornarPerfilQuandoEncontrar() {
         inicializarServico();
         OffsetDateTime atualizadoEm = OffsetDateTime.parse("2024-06-01T10:00:00Z");
-        PerfilDto perfil = new PerfilDto(
+        PerfilIdentidadeResultado perfil = new PerfilIdentidadeResultado(
                 "sub-123",
                 "teste@eickrono.com",
                 "Pessoa Teste",
@@ -51,7 +51,7 @@ class PerfilServiceTest {
                 atualizadoEm);
         simularConsultaPerfis(List.of(perfil));
 
-        Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-123");
+        Optional<PerfilIdentidadeResultado> resultado = perfilService.buscarPorSub("sub-123");
 
         assertThat(resultado).contains(perfil);
     }
@@ -62,7 +62,7 @@ class PerfilServiceTest {
         inicializarServico();
         simularConsultaPerfis(List.of());
 
-        Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-inexistente");
+        Optional<PerfilIdentidadeResultado> resultado = perfilService.buscarPorSub("sub-inexistente");
 
         assertThat(resultado).isEmpty();
     }
@@ -78,7 +78,7 @@ class PerfilServiceTest {
                 .claim("name", "Pessoa Nova")
                 .header("alg", "none")
                 .build();
-        PerfilDto perfil = new PerfilDto(
+        PerfilIdentidadeResultado perfil = new PerfilIdentidadeResultado(
                 "sub-456",
                 "novo@eickrono.com",
                 "Pessoa Nova",
@@ -94,17 +94,22 @@ class PerfilServiceTest {
                 atualizadoEm));
         simularConsultaPerfis(List.of(perfil));
 
-        PerfilDto dto = perfilService.buscarOuProvisionar(jwt);
+        PerfilIdentidadeResultado dto = perfilService.buscarOuProvisionar(jwt);
 
         assertThat(dto).isEqualTo(perfil);
         verify(provisionamentoIdentidadeService).provisionarOuAtualizar(jwt);
     }
 
-    private void simularConsultaPerfis(List<PerfilDto> perfis) {
+    /**
+     * Configura a consulta JDBC para devolver resultados puros de perfil.
+     *
+     * @param perfis perfis que devem ser retornados pelo mock JDBC.
+     */
+    private void simularConsultaPerfis(List<PerfilIdentidadeResultado> perfis) {
         when(jdbcTemplate.query(
                 anyString(),
                 any(MapSqlParameterSource.class),
-                ArgumentMatchers.<RowMapper<PerfilDto>>any()))
+                ArgumentMatchers.<RowMapper<PerfilIdentidadeResultado>>any()))
                 .thenReturn(perfis);
     }
 }

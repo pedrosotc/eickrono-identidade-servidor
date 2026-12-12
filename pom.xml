@@ -5,9 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.5</version>
+        <groupId>com.eickrono</groupId>
+        <artifactId>eickrono-parent-spring-boot</artifactId>
+        <version>1.0.0</version>
         <relativePath/>
     </parent>
 
@@ -30,6 +30,8 @@
         <otel.version>1.36.0</otel.version>
         <testcontainers.version>1.21.3</testcontainers.version>
         <aws.sdk.version>2.44.10</aws.sdk.version>
+        <!-- Define a versão do JaCoCo usada para gerar cobertura compatível com o SonarQube. -->
+        <jacoco.version>0.8.15</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -119,16 +121,6 @@
             <version>${spring-doc.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.google.auth</groupId>
-            <artifactId>google-auth-library-oauth2-http</artifactId>
-            <version>1.30.1</version>
-        </dependency>
-        <dependency>
-            <groupId>com.webauthn4j</groupId>
-            <artifactId>webauthn4j-appattest</artifactId>
-            <version>0.31.1.RELEASE</version>
-        </dependency>
-        <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>
         </dependency>
@@ -147,6 +139,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Executa a política arquitetural compartilhada durante os testes. -->
+        <dependency>
+            <groupId>com.eickrono</groupId>
+            <artifactId>eickrono-arquitetura-clean</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -188,6 +186,51 @@
     </dependencies>
 
     <build>
+        <!-- Gerenciamento de plugins para instruir a IDE a ignorar execuções de check em fases customizadas/verify -->
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.eclipse.m2e</groupId>
+                    <artifactId>lifecycle-mapping</artifactId>
+                    <version>1.0.0</version>
+                    <configuration>
+                        <lifecycleMappingMetadata>
+                            <pluginExecutions>
+                                <!-- Mapeamento para o Checkstyle -->
+                                <pluginExecution>
+                                    <pluginExecutionFilter>
+                                        <groupId>org.apache.maven.plugins</groupId>
+                                        <artifactId>maven-checkstyle-plugin</artifactId>
+                                        <versionRange>[3.0.0,)</versionRange>
+                                        <goals>
+                                            <goal>check</goal>
+                                        </goals>
+                                    </pluginExecutionFilter>
+                                    <action>
+                                        <ignore />
+                                    </action>
+                                </pluginExecution>
+                                <!-- Mapeamento para o SpotBugs -->
+                                <pluginExecution>
+                                    <pluginExecutionFilter>
+                                        <groupId>com.github.spotbugs</groupId>
+                                        <artifactId>spotbugs-maven-plugin</artifactId>
+                                        <versionRange>[4.0.0,)</versionRange>
+                                        <goals>
+                                            <goal>check</goal>
+                                        </goals>
+                                    </pluginExecutionFilter>
+                                    <action>
+                                        <ignore />
+                                    </action>
+                                </pluginExecution>
+                            </pluginExecutions>
+                        </lifecycleMappingMetadata>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
@@ -213,33 +256,66 @@
                 <version>3.2.5</version>
                 <configuration>
                     <useModulePath>false</useModulePath>
-                    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
+                    <!-- Preserva as opções da JVM e inclui o agente configurado pelo JaCoCo. -->
+                    <argLine>@{argLine} -XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
                 </configuration>
+            </plugin>
+            <!-- Gera target/site/jacoco/jacoco.xml após os testes da fase verify. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>preparar-agente-jacoco</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>gerar-relatorio-jacoco-xml</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                        <configuration>
+                            <formats>
+                                <format>XML</format>
+                            </formats>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>3.3.1</version>
-                <configuration>
-                    <configLocation>config/checkstyle/checkstyle.xml</configLocation>
-                    <encoding>${project.build.sourceEncoding}</encoding>
-                    <consoleOutput>true</consoleOutput>
-                    <failsOnError>true</failsOnError>
-                </configuration>
                 <dependencies>
                     <dependency>
                         <groupId>com.puppycrawl.tools</groupId>
                         <artifactId>checkstyle</artifactId>
                         <version>${checkstyle.version}</version>
                     </dependency>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
+                    </dependency>
                 </dependencies>
                 <executions>
+                    <!-- Mantém o lint local complementar à política corporativa herdada. -->
                     <execution>
                         <id>analise-checkstyle</id>
                         <phase>verify</phase>
                         <goals>
                             <goal>check</goal>
                         </goals>
+                        <configuration>
+                            <configLocation>com/eickrono/arquitetura/qualidade/checkstyle.xml</configLocation>
+                            <inputEncoding>${project.build.sourceEncoding}</inputEncoding>
+                            <consoleOutput>true</consoleOutput>
+                            <failsOnError>true</failsOnError>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
@@ -250,8 +326,15 @@
                 <configuration>
                     <effort>max</effort>
                     <threshold>Low</threshold>
-                    <excludeFilterFile>${project.basedir}/config/spotbugs/exclude.xml</excludeFilterFile>
+                    <excludeFilterFile>com/eickrono/arquitetura/qualidade/spotbugs-exclude.xml,${project.basedir}/config/spotbugs/exclude.xml</excludeFilterFile>
                 </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
+                    </dependency>
+                </dependencies>
                 <executions>
                     <execution>
                         <id>analise-spotbugs</id>

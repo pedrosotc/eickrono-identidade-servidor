@@ -1,51 +1,20 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 
-@Entity
-@Table(name = "vinculos_organizacionais")
 public class VinculoOrganizacional {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(name = "cadastro_id", nullable = false, unique = true)
     private UUID cadastroId;
-
-    @Column(name = "pessoa_id_perfil", nullable = false)
     private Long pessoaIdPerfil;
-
-    @Column(name = "usuario_id_perfil", nullable = false, length = 64)
     private String perfilSistemaId;
-
-    @Column(name = "organizacao_id", nullable = false, length = 128)
     private String organizacaoId;
-
-    @Column(name = "nome_organizacao", nullable = false, length = 255)
     private String nomeOrganizacao;
-
-    @Column(name = "convite_codigo", nullable = false, length = 128)
     private String conviteCodigo;
-
-    @Column(name = "email_convidado", length = 255)
     private String emailConvidado;
-
-    @Column(name = "exige_conta_separada", nullable = false)
     private boolean exigeContaSeparada;
-
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
-
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
     protected VinculoOrganizacional() {
@@ -70,6 +39,24 @@ public class VinculoOrganizacional {
         this.exigeContaSeparada = exigeContaSeparada;
         this.criadoEm = Objects.requireNonNull(criadoEm, "criadoEm é obrigatório");
         this.atualizadoEm = criadoEm;
+    }
+
+    /**
+     * Retorna o identificador persistido do vínculo.
+     *
+     * @return identificador persistido, ou {@code null} antes da persistência.
+     */
+    public Long getId() {
+        return id;
+    }
+
+    /**
+     * Retorna o instante da última alteração do vínculo.
+     *
+     * @return instante da última alteração do vínculo.
+     */
+    public OffsetDateTime getAtualizadoEm() {
+        return atualizadoEm;
     }
 
     public UUID getCadastroId() {

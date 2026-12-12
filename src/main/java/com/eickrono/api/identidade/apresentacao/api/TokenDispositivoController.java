@@ -28,12 +28,17 @@ public class TokenDispositivoController {
 
     private final TokenDispositivoService tokenDispositivoService;
     private final ValidadorChamadaInterna validadorChamadaInterna;
+    private final String clienteAutorizacao;
 
     public TokenDispositivoController(TokenDispositivoService tokenDispositivoService,
                                       IntegracaoInternaProperties integracaoInternaProperties,
                                       ValidadorChamadaInterna validadorChamadaInterna) {
         this.tokenDispositivoService = tokenDispositivoService;
-        Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties e obrigatorio");
+        this.clienteAutorizacao = Objects.requireNonNull(
+                Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties e obrigatorio")
+                        .getClienteAutorizacao(),
+                "integracao.interna.cliente-autorizacao e obrigatorio"
+        );
         this.validadorChamadaInterna = Objects.requireNonNull(validadorChamadaInterna, "validadorChamadaInterna e obrigatorio");
     }
 
@@ -55,7 +60,7 @@ public class TokenDispositivoController {
             @RequestHeader(HEADER_SEGREDO_INTERNO) String segredoInterno,
             @RequestHeader(HEADER_DEVICE_TOKEN) String tokenDispositivo,
             @RequestHeader(value = HEADER_USUARIO_SUB, required = false) String usuarioSub) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "TokenDispositivoController");
+        validadorChamadaInterna.validar(segredoInterno, jwt, "TokenDispositivoController", clienteAutorizacao);
         ResultadoValidacaoTokenDispositivo resultado = StringUtils.hasText(usuarioSub)
                 ? tokenDispositivoService.validarToken(usuarioSub, tokenDispositivo)
                 : tokenDispositivoService.validarTokenSemUsuario(tokenDispositivo);

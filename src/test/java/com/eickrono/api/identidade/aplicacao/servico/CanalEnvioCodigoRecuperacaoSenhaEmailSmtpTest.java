@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaEmailException;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.dominio.modelo.RecuperacaoSenha;
 import com.eickrono.api.identidade.infraestrutura.configuracao.CadastroEmailProperties;
 import jakarta.mail.Session;

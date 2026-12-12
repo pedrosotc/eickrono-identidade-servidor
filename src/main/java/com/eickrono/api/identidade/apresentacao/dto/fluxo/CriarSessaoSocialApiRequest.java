@@ -8,8 +8,6 @@ public record CriarSessaoSocialApiRequest(
         @NotBlank String aplicacaoId,
         @NotBlank String provedor,
         @NotBlank String tokenExterno,
-        String identificadorExterno,
-        String email,
         String nomeUsuarioExterno,
         String nomeCompleto,
         String urlAvatarExterno,

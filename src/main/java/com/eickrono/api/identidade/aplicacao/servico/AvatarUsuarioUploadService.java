@@ -1,7 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ArquivoAvatarArmazenado;
-import com.eickrono.api.identidade.infraestrutura.configuracao.AvatarStorageProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaArmazenamentoAvatar;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
@@ -27,10 +27,10 @@ public class AvatarUsuarioUploadService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AvatarUsuarioUploadService.class);
 
     private final ArmazenamentoAvatarUsuario armazenamentoAvatarUsuario;
-    private final AvatarStorageProperties properties;
+    private final PoliticaArmazenamentoAvatar properties;
 
     public AvatarUsuarioUploadService(final ArmazenamentoAvatarUsuario armazenamentoAvatarUsuario,
-                                      final AvatarStorageProperties properties) {
+                                      final PoliticaArmazenamentoAvatar properties) {
         this.armazenamentoAvatarUsuario = Objects.requireNonNull(
                 armazenamentoAvatarUsuario,
                 "armazenamentoAvatarUsuario é obrigatório");
@@ -49,12 +49,10 @@ public class AvatarUsuarioUploadService {
         validarTamanho(conteudo, tamanhoBytesDeclarado);
         String hashConteudo = hashSha256(conteudo);
         LOGGER.info(
-                "qa_avatar_upload_validado origem={} contentType={} tamanhoBytes={} hashPresente={} nomeArquivo={}",
-                origemNormalizada,
-                contentTypeNormalizado,
+                "qa_avatar_upload_validado tamanhoBytes={} hashPresente={} nomeArquivoPresente={}",
                 conteudo.length,
                 StringUtils.hasText(hashConteudo),
-                nomeArquivoNormalizado
+                StringUtils.hasText(nomeArquivoNormalizado)
         );
         return armazenamentoAvatarUsuario.armazenar(
                 origemNormalizada,
@@ -69,7 +67,7 @@ public class AvatarUsuarioUploadService {
         if (conteudo.length == 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Avatar vazio.");
         }
-        if (conteudo.length > properties.getMaxBytes()) {
+        if (conteudo.length > properties.maxBytes()) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Avatar excede o tamanho permitido.");
         }
         if (tamanhoBytesDeclarado != null && tamanhoBytesDeclarado.longValue() != conteudo.length) {

@@ -4,5 +4,5 @@ import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialNativaValida
 
 public interface ValidadorCredencialSocialNativa {
 
-    CredencialSocialNativaValidada validar(String provedor, String tokenExterno);
+    CredencialSocialNativaValidada validar(String provedor, String tokenExterno, String nonceEsperado);
 }

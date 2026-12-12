@@ -1,7 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
 import com.eickrono.api.identidade.aplicacao.modelo.TokenDispositivoCanonico;
@@ -10,6 +9,7 @@ import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
+import com.eickrono.api.identidade.support.DispositivoCanonicoPortaSaidaStub;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import java.time.Clock;
 import java.time.Instant;
@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 class TokenDispositivoServiceTest {
 
@@ -183,12 +182,12 @@ class TokenDispositivoServiceTest {
                 null);
     }
 
-    private final class DispositivoCanonicoJdbcFake extends DispositivoCanonicoJdbc {
+    private final class DispositivoCanonicoJdbcFake extends DispositivoCanonicoPortaSaidaStub {
 
         private final List<TokenDispositivoCanonico> tokens = new ArrayList<>();
 
         private DispositivoCanonicoJdbcFake() {
-            super(mock(NamedParameterJdbcTemplate.class));
+            // Estado em memória é suficiente para este teste unitário.
         }
 
         @Override

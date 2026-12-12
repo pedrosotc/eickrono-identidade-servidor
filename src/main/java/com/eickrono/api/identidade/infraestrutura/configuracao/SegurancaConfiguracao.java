@@ -30,6 +30,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
@@ -44,8 +45,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  */
 @Configuration
 @EnableConfigurationProperties({FapiProperties.class, CorsProperties.class, TlsMutuoProperties.class, SwaggerSegurancaProperties.class,
-        IntegracaoInternaProperties.class, AtestacaoAppProperties.class, SessaoInternaKeycloakProperties.class,
-        CadastroInternoKeycloakProperties.class, SocialNativoProperties.class})
+        IntegracaoInternaProperties.class, AtestacaoAppProperties.class,
+        SocialNativoProperties.class})
 public class SegurancaConfiguracao {
 
     private static final String CACHE_JWKS = "jwks-cache";
@@ -178,9 +179,19 @@ public class SegurancaConfiguracao {
         return factory;
     }
 
+    /**
+     * Cria um decodificador que valida assinatura, validade, emissor e audiência dos JWTs.
+     * @param resourceServerProperties configuração OIDC do emissor e do conjunto de chaves.
+     * @param fapiProperties audiência e tolerância permitidas para a validação FAPI.
+     * @return decodificador que rejeita tokens de outro emissor ou destinados a outro serviço.
+     */
     @Bean
     public JwtDecoder jwtDecoder(OAuth2ResourceServerProperties resourceServerProperties,
                                  FapiProperties fapiProperties) {
+        String issuerUri = resourceServerProperties.getJwt().getIssuerUri();
+        if (issuerUri == null || issuerUri.isBlank()) {
+            throw new IllegalStateException("spring.security.oauth2.resourceserver.jwt.issuer-uri deve ser configurado.");
+        }
         NimbusJwtDecoder decoder = criarDecoder(resourceServerProperties.getJwt());
 
         OAuth2TokenValidator<Jwt> audienceValidator = new JwtClaimValidator<>(
@@ -200,6 +211,7 @@ public class SegurancaConfiguracao {
                 });
         OAuth2TokenValidator<Jwt> validators = new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(fapiProperties.getToleranciaClockSkew()),
+                new JwtIssuerValidator(issuerUri),
                 audienceValidator
         );
         decoder.setJwtValidator(validators);

@@ -1,5 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.modelo;
 
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
+
 public record ProjetoFluxoPublicoResolvido(
         Long clienteEcossistemaId,
         String codigoProjeto,

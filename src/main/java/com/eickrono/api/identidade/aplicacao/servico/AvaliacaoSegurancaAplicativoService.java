@@ -1,10 +1,11 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
+import com.eickrono.api.identidade.aplicacao.comando.AvaliacaoSegurancaAplicativoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SegurancaAplicativoComando;
 import com.eickrono.api.identidade.aplicacao.modelo.AvaliacaoSegurancaAplicativoRealizada;
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.SegurancaAplicativoApiRequest;
-import com.eickrono.api.identidade.infraestrutura.configuracao.AtestacaoAppProperties;
-import com.eickrono.api.identidade.infraestrutura.configuracao.SegurancaAplicativoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaAtestacaoAplicativo;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaSegurancaAplicativo;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,12 +19,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class AvaliacaoSegurancaAplicativoService {
 
-    private final SegurancaAplicativoProperties properties;
-    private final AtestacaoAppProperties atestacaoAppProperties;
+    private final PoliticaSegurancaAplicativo properties;
+    private final PoliticaAtestacaoAplicativo atestacaoAppProperties;
     private final AuditoriaService auditoriaService;
 
-    public AvaliacaoSegurancaAplicativoService(final SegurancaAplicativoProperties properties,
-                                               final AtestacaoAppProperties atestacaoAppProperties,
+    public AvaliacaoSegurancaAplicativoService(final PoliticaSegurancaAplicativo properties,
+                                               final PoliticaAtestacaoAplicativo atestacaoAppProperties,
                                                final AuditoriaService auditoriaService) {
         this.properties = Objects.requireNonNull(properties, "properties é obrigatório");
         this.atestacaoAppProperties = Objects.requireNonNull(
@@ -31,16 +32,24 @@ public class AvaliacaoSegurancaAplicativoService {
         this.auditoriaService = Objects.requireNonNull(auditoriaService, "auditoriaService é obrigatório");
     }
 
-    public AvaliacaoSegurancaAplicativoRealizada avaliar(final String operacao,
-                                                         final String aplicacaoId,
-                                                         final String plataformaEsperada,
-                                                         final SegurancaAplicativoApiRequest requisicao,
-                                                         final String sujeitoAuditoria) {
-        Objects.requireNonNull(operacao, "operacao é obrigatória");
-        Objects.requireNonNull(aplicacaoId, "aplicacaoId é obrigatório");
-        Objects.requireNonNull(plataformaEsperada, "plataformaEsperada é obrigatória");
-        Objects.requireNonNull(requisicao, "requisicao é obrigatória");
-        if (!properties.isHabilitado()) {
+    /**
+     * Avalia os sinais de integridade de um aplicativo antes de operação pública.
+     *
+     * @param comando contexto e sinais convertidos pelo adaptador de entrada.
+     * @return resultado da avaliação quando a política não bloqueia a operação.
+     * @throws FluxoPublicoException quando o risco excede a política estrita.
+     */
+    public AvaliacaoSegurancaAplicativoRealizada avaliar(
+            final AvaliacaoSegurancaAplicativoComando comando) {
+        Objects.requireNonNull(comando, "comando é obrigatório");
+        String operacao = Objects.requireNonNull(comando.operacao(), "operacao é obrigatória");
+        String aplicacaoId = Objects.requireNonNull(comando.aplicacaoId(), "aplicacaoId é obrigatório");
+        String plataformaEsperada = Objects.requireNonNull(
+                comando.plataformaEsperada(), "plataformaEsperada é obrigatória");
+        SegurancaAplicativoComando requisicao = Objects.requireNonNull(
+                comando.seguranca(), "seguranca é obrigatória");
+        String sujeitoAuditoria = comando.sujeitoAuditoria();
+        if (!properties.habilitado()) {
             return new AvaliacaoSegurancaAplicativoRealizada(false, true, 0, List.of());
         }
 
@@ -105,7 +114,7 @@ public class AvaliacaoSegurancaAplicativoService {
                         + ";sinais=" + sinaisOrdenados
         );
 
-        boolean bloqueada = !properties.isModoObservacao() && score > properties.getScoreMaximoPermitido();
+        boolean bloqueada = !properties.modoObservacao() && score > properties.scoreMaximoPermitido();
         if (bloqueada) {
             throw new FluxoPublicoException(
                     HttpStatus.FORBIDDEN,
@@ -120,17 +129,17 @@ public class AvaliacaoSegurancaAplicativoService {
 
         return new AvaliacaoSegurancaAplicativoRealizada(
                 bloqueada,
-                properties.isModoObservacao(),
+                properties.modoObservacao(),
                 score,
                 sinaisOrdenados
         );
     }
 
     private void correlacionarComAtestacao(final String plataformaEsperada,
-                                           final SegurancaAplicativoApiRequest requisicao,
+                                           final SegurancaAplicativoComando requisicao,
                                            final Set<String> sinaisCalculados) {
         if ("ANDROID".equalsIgnoreCase(plataformaEsperada)) {
-            String packageEsperado = atestacaoAppProperties.getGoogle().getPackageName();
+            String packageEsperado = atestacaoAppProperties.packageNameAndroidEsperado();
             if (packageEsperado != null && !packageEsperado.isBlank()
                     && !equalsNormalizado(packageEsperado, requisicao.packageName())) {
                 sinaisCalculados.add("package_name_divergente");
@@ -141,12 +150,12 @@ public class AvaliacaoSegurancaAplicativoService {
             return;
         }
         if ("IOS".equalsIgnoreCase(plataformaEsperada)) {
-            String bundleEsperado = atestacaoAppProperties.getApple().getBundleIdentifier();
+            String bundleEsperado = atestacaoAppProperties.bundleIdentifierIosEsperado();
             if (bundleEsperado != null && !bundleEsperado.isBlank()
                     && !equalsNormalizado(bundleEsperado, requisicao.bundleIdentifier())) {
                 sinaisCalculados.add("bundle_identifier_divergente");
             }
-            String teamEsperado = atestacaoAppProperties.getApple().getTeamIdentifier();
+            String teamEsperado = atestacaoAppProperties.teamIdentifierIosEsperado();
             if (teamEsperado != null && !teamEsperado.isBlank()
                     && !equalsNormalizado(teamEsperado, requisicao.teamIdentifier())) {
                 sinaisCalculados.add("team_identifier_divergente");
@@ -158,10 +167,10 @@ public class AvaliacaoSegurancaAplicativoService {
     }
 
     private int scoreCorrelacao(final String plataformaEsperada,
-                                final SegurancaAplicativoApiRequest requisicao) {
+                                final SegurancaAplicativoComando requisicao) {
         int score = 0;
         if ("ANDROID".equalsIgnoreCase(plataformaEsperada)) {
-            String packageEsperado = atestacaoAppProperties.getGoogle().getPackageName();
+            String packageEsperado = atestacaoAppProperties.packageNameAndroidEsperado();
             if (packageEsperado != null && !packageEsperado.isBlank()
                     && !equalsNormalizado(packageEsperado, requisicao.packageName())) {
                 score += 40;
@@ -172,12 +181,12 @@ public class AvaliacaoSegurancaAplicativoService {
             return score;
         }
         if ("IOS".equalsIgnoreCase(plataformaEsperada)) {
-            String bundleEsperado = atestacaoAppProperties.getApple().getBundleIdentifier();
+            String bundleEsperado = atestacaoAppProperties.bundleIdentifierIosEsperado();
             if (bundleEsperado != null && !bundleEsperado.isBlank()
                     && !equalsNormalizado(bundleEsperado, requisicao.bundleIdentifier())) {
                 score += 40;
             }
-            String teamEsperado = atestacaoAppProperties.getApple().getTeamIdentifier();
+            String teamEsperado = atestacaoAppProperties.teamIdentifierIosEsperado();
             if (teamEsperado != null && !teamEsperado.isBlank()
                     && !equalsNormalizado(teamEsperado, requisicao.teamIdentifier())) {
                 score += 40;
@@ -190,7 +199,7 @@ public class AvaliacaoSegurancaAplicativoService {
     }
 
     private boolean isAplicacaoPermitida(final String aplicacaoId) {
-        List<String> permitidas = properties.getAplicacoesPermitidas();
+        List<String> permitidas = properties.aplicacoesPermitidas();
         if (permitidas == null || permitidas.isEmpty()) {
             return true;
         }

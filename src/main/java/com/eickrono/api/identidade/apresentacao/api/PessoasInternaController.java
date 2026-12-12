@@ -1,9 +1,10 @@
 package com.eickrono.api.identidade.apresentacao.api;
 
 import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
-import com.eickrono.api.identidade.aplicacao.servico.ConfirmadorPessoaCanonicaCadastroJdbc;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConfirmarPessoaCanonicaCadastroPortaEntrada;
 import com.eickrono.api.identidade.apresentacao.dto.cadastro.ConfirmacaoPessoaCadastroInternoApiRequest;
 import com.eickrono.api.identidade.apresentacao.dto.cadastro.ConfirmacaoPessoaCadastroInternoApiResposta;
+import com.eickrono.api.identidade.infraestrutura.configuracao.IntegracaoInternaProperties;
 import com.eickrono.api.identidade.infraestrutura.configuracao.ValidadorChamadaInterna;
 import jakarta.validation.Valid;
 import java.util.Objects;
@@ -21,18 +22,25 @@ public class PessoasInternaController {
 
     private static final String HEADER_SEGREDO_INTERNO = "X-Eickrono-Internal-Secret";
 
-    private final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro;
+    private final ConfirmarPessoaCanonicaCadastroPortaEntrada confirmarPessoaCanonicaCadastro;
     private final ValidadorChamadaInterna validadorChamadaInterna;
+    private final String clienteAutenticacao;
 
-    public PessoasInternaController(final ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro,
+    public PessoasInternaController(final ConfirmarPessoaCanonicaCadastroPortaEntrada confirmarPessoaCanonicaCadastro,
+                                    final IntegracaoInternaProperties integracaoInternaProperties,
                                     final ValidadorChamadaInterna validadorChamadaInterna) {
-        this.confirmadorPessoaCanonicaCadastro = Objects.requireNonNull(
-                confirmadorPessoaCanonicaCadastro,
-                "confirmadorPessoaCanonicaCadastro é obrigatório"
+        this.confirmarPessoaCanonicaCadastro = Objects.requireNonNull(
+                confirmarPessoaCanonicaCadastro,
+                "confirmarPessoaCanonicaCadastro é obrigatório"
         );
         this.validadorChamadaInterna = Objects.requireNonNull(
                 validadorChamadaInterna,
                 "validadorChamadaInterna é obrigatório"
+        );
+        this.clienteAutenticacao = Objects.requireNonNull(
+                Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório")
+                        .getClienteAutenticacao(),
+                "integracao.interna.cliente-autenticacao é obrigatório"
         );
     }
 
@@ -41,8 +49,8 @@ public class PessoasInternaController {
             @RequestHeader(HEADER_SEGREDO_INTERNO) final String segredoInterno,
             @AuthenticationPrincipal final Jwt jwt,
             @Valid @RequestBody final ConfirmacaoPessoaCadastroInternoApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "PessoasInternaController");
-        PessoaCanonicaConfirmada pessoa = confirmadorPessoaCanonicaCadastro.confirmarEmailCadastro(
+        validadorChamadaInterna.validar(segredoInterno, jwt, "PessoasInternaController", clienteAutenticacao);
+        PessoaCanonicaConfirmada pessoa = confirmarPessoaCanonicaCadastro.confirmarEmailCadastro(
                 request.sub(),
                 request.email(),
                 request.nomeCompleto(),

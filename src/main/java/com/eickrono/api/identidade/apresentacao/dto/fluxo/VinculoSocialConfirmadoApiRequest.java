@@ -4,9 +4,9 @@ import jakarta.validation.constraints.NotBlank;
 
 public record VinculoSocialConfirmadoApiRequest(
         @NotBlank String provedor,
-        @NotBlank String identificadorExterno,
+        @NotBlank String tokenExterno,
+        String nonceEsperado,
         String nomeUsuarioExterno,
-        String email,
         String nomeCompleto,
         String urlAvatarExterno,
         Boolean avatarPreferido

@@ -2,7 +2,7 @@ package com.eickrono.api.identidade.apresentacao.api;
 
 import com.eickrono.api.identidade.aplicacao.modelo.DesafioAtestacaoGerado;
 import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoAtestacaoAppConcluida;
-import com.eickrono.api.identidade.aplicacao.servico.AtestacaoAppServico;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
 import com.eickrono.api.identidade.infraestrutura.configuracao.IntegracaoInternaProperties;
 import com.eickrono.api.identidade.infraestrutura.configuracao.ValidadorChamadaInterna;
 import com.eickrono.api.identidade.apresentacao.dto.atestacao.CriarDesafioAtestacaoApiRequest;
@@ -29,14 +29,22 @@ public class AtestacaoAppInternaController {
     private static final String HEADER_CLIENT_IP = "X-Eickrono-Client-Ip";
     private static final String HEADER_CLIENT_USER_AGENT = "X-Eickrono-Client-User-Agent";
 
-    private final AtestacaoAppServico servico;
+    private final ClienteAutenticacaoSessao clienteAutenticacaoSessao;
     private final ValidadorChamadaInterna validadorChamadaInterna;
+    private final String clienteThimisu;
 
-    public AtestacaoAppInternaController(final AtestacaoAppServico servico,
+    public AtestacaoAppInternaController(final ClienteAutenticacaoSessao clienteAutenticacaoSessao,
                                          final IntegracaoInternaProperties integracaoInternaProperties,
                                          final ValidadorChamadaInterna validadorChamadaInterna) {
-        this.servico = Objects.requireNonNull(servico, "servico é obrigatório");
-        Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório");
+        this.clienteAutenticacaoSessao = Objects.requireNonNull(
+                clienteAutenticacaoSessao,
+                "clienteAutenticacaoSessao é obrigatório"
+        );
+        this.clienteThimisu = Objects.requireNonNull(
+                Objects.requireNonNull(integracaoInternaProperties, "integracaoInternaProperties é obrigatório")
+                        .getClienteThimisu(),
+                "integracao.interna.cliente-thimisu é obrigatório"
+        );
         this.validadorChamadaInterna = Objects.requireNonNull(validadorChamadaInterna, "validadorChamadaInterna é obrigatório");
     }
 
@@ -47,8 +55,8 @@ public class AtestacaoAppInternaController {
                                                     @RequestHeader(value = HEADER_CLIENT_IP, required = false) final String ipOriginal,
                                                     @RequestHeader(value = HEADER_CLIENT_USER_AGENT, required = false) final String userAgentOriginal,
                                                     @Valid @RequestBody final CriarDesafioAtestacaoApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "AtestacaoAppInternaController");
-        DesafioAtestacaoGerado desafio = servico.gerarDesafio(
+        validadorChamadaInterna.validar(segredoInterno, jwt, "AtestacaoAppInternaController", clienteThimisu);
+        DesafioAtestacaoGerado desafio = clienteAutenticacaoSessao.gerarDesafioAtestacaoApp(
                 request.operacao(),
                 request.plataforma(),
                 request.usuarioSub(),
@@ -65,8 +73,10 @@ public class AtestacaoAppInternaController {
     public ValidacaoAtestacaoApiResposta validarAtestacao(@RequestHeader(HEADER_SEGREDO_INTERNO) final String segredoInterno,
                                                           @AuthenticationPrincipal final Jwt jwt,
                                                           @Valid @RequestBody final ValidarAtestacaoApiRequest request) {
-        validadorChamadaInterna.validar(segredoInterno, jwt, "AtestacaoAppInternaController");
-        ValidacaoAtestacaoAppConcluida validacao = servico.validarComprovante(request.paraEntradaAplicacao());
+        validadorChamadaInterna.validar(segredoInterno, jwt, "AtestacaoAppInternaController", clienteThimisu);
+        ValidacaoAtestacaoAppConcluida validacao = clienteAutenticacaoSessao.validarAtestacaoApp(
+                request.paraEntradaAplicacao()
+        );
         return ValidacaoAtestacaoApiResposta.de(validacao);
     }
 }

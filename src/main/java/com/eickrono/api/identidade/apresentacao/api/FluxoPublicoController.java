@@ -34,27 +34,31 @@ import com.eickrono.api.identidade.aplicacao.modelo.AvatarCadastroConfirmado;
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoCodigoRecuperacaoSenhaRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroPublicoRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
 import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialNativaValidada;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
 import com.eickrono.api.identidade.aplicacao.modelo.PerfilSistemaProjetoPorEmailResolvido;
+import com.eickrono.api.identidade.aplicacao.modelo.PreferenciaAvatarProjeto;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.RecuperacaoSenhaIniciada;
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
 import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
-import com.eickrono.api.identidade.aplicacao.servico.AtestacaoAppServico;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
 import com.eickrono.api.identidade.aplicacao.servico.AutenticacaoSessaoInternaServico;
 import com.eickrono.api.identidade.aplicacao.servico.AvaliacaoSegurancaAplicativoService;
-import com.eickrono.api.identidade.aplicacao.servico.AvatarSocialProjetoJdbc;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarPreferenciaAvatarProjetoPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ConsultarFormasAcessoUsuarioPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.LocalizarPerfilSistemaProjetoPorEmailPortaEntrada;
 import com.eickrono.api.identidade.aplicacao.servico.CadastroContaInternaServico;
 import com.eickrono.api.identidade.aplicacao.servico.ClienteContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.servico.ConviteOrganizacionalService;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorUsuarioFormaAcessoJdbc;
-import com.eickrono.api.identidade.aplicacao.servico.LocalizadorPerfilSistemaProjetoPorEmailJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.RecuperacaoSenhaService;
 import com.eickrono.api.identidade.aplicacao.servico.RegistroDispositivoLoginSilenciosoService;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
+import com.eickrono.api.identidade.aplicacao.comando.AvaliacaoSegurancaAplicativoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SegurancaAplicativoComando;
 import com.eickrono.api.identidade.aplicacao.servico.ResolvedorProjetoFluxoPublicoJdbc;
 import com.eickrono.api.identidade.aplicacao.servico.ValidadorCredencialSocialNativa;
 import com.eickrono.api.identidade.apresentacao.dto.fluxo.CadastroApiRequest;
@@ -93,7 +97,7 @@ public class FluxoPublicoController {
     private static final String STATUS_LIBERADO = "LIBERADO";
 
     private final CadastroContaInternaServico cadastroContaInternaServico;
-    private final AtestacaoAppServico atestacaoAppServico;
+    private final ClienteAutenticacaoSessao clienteAutenticacaoSessao;
     private final AvaliacaoSegurancaAplicativoService avaliacaoSegurancaAplicativoService;
     private final AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
     private final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;
@@ -101,13 +105,13 @@ public class FluxoPublicoController {
     private final RecuperacaoSenhaService recuperacaoSenhaService;
     private final RegistroDispositivoLoginSilenciosoService registroDispositivoLoginSilenciosoService;
     private final ResolvedorProjetoFluxoPublicoJdbc resolvedorProjetoFluxoPublico;
-    private final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail;
-    private final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso;
+    private final LocalizarPerfilSistemaProjetoPorEmailPortaEntrada localizadorPerfilSistemaProjetoPorEmail;
+    private final ConsultarFormasAcessoUsuarioPortaEntrada consultarFormasAcessoUsuario;
     private final ValidadorCredencialSocialNativa validadorCredencialSocialNativa;
-    private final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private final ConsultarPreferenciaAvatarProjetoPortaEntrada consultarPreferenciaAvatarProjeto;
 
     public FluxoPublicoController(final CadastroContaInternaServico cadastroContaInternaServico,
-                                  final AtestacaoAppServico atestacaoAppServico,
+                                  final ClienteAutenticacaoSessao clienteAutenticacaoSessao,
                                   final AvaliacaoSegurancaAplicativoService avaliacaoSegurancaAplicativoService,
                                   final AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico,
                                   final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
@@ -115,13 +119,16 @@ public class FluxoPublicoController {
                                   final RecuperacaoSenhaService recuperacaoSenhaService,
                                   final RegistroDispositivoLoginSilenciosoService registroDispositivoLoginSilenciosoService,
                                   final ResolvedorProjetoFluxoPublicoJdbc resolvedorProjetoFluxoPublico,
-                                  final LocalizadorPerfilSistemaProjetoPorEmailJdbc localizadorPerfilSistemaProjetoPorEmail,
-                                  final LocalizadorUsuarioFormaAcessoJdbc localizadorUsuarioFormaAcesso,
+                                  final LocalizarPerfilSistemaProjetoPorEmailPortaEntrada localizadorPerfilSistemaProjetoPorEmail,
+                                  final ConsultarFormasAcessoUsuarioPortaEntrada consultarFormasAcessoUsuario,
                                   final ValidadorCredencialSocialNativa validadorCredencialSocialNativa,
-                                  final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc) {
+                                  final ConsultarPreferenciaAvatarProjetoPortaEntrada consultarPreferenciaAvatarProjeto) {
         this.cadastroContaInternaServico = Objects.requireNonNull(
                 cadastroContaInternaServico, "cadastroContaInternaServico é obrigatório");
-        this.atestacaoAppServico = Objects.requireNonNull(atestacaoAppServico, "atestacaoAppServico é obrigatório");
+        this.clienteAutenticacaoSessao = Objects.requireNonNull(
+                clienteAutenticacaoSessao,
+                "clienteAutenticacaoSessao é obrigatório"
+        );
         this.avaliacaoSegurancaAplicativoService = Objects.requireNonNull(
                 avaliacaoSegurancaAplicativoService, "avaliacaoSegurancaAplicativoService é obrigatório");
         this.autenticacaoSessaoInternaServico = Objects.requireNonNull(
@@ -140,17 +147,17 @@ public class FluxoPublicoController {
                 localizadorPerfilSistemaProjetoPorEmail,
                 "localizadorPerfilSistemaProjetoPorEmail é obrigatório"
         );
-        this.localizadorUsuarioFormaAcesso = Objects.requireNonNull(
-                localizadorUsuarioFormaAcesso,
-                "localizadorUsuarioFormaAcesso é obrigatório"
+        this.consultarFormasAcessoUsuario = Objects.requireNonNull(
+                consultarFormasAcessoUsuario,
+                "consultarFormasAcessoUsuario é obrigatório"
         );
         this.validadorCredencialSocialNativa = Objects.requireNonNull(
                 validadorCredencialSocialNativa,
                 "validadorCredencialSocialNativa é obrigatório"
         );
-        this.avatarSocialProjetoJdbc = Objects.requireNonNull(
-                avatarSocialProjetoJdbc,
-                "avatarSocialProjetoJdbc é obrigatório"
+        this.consultarPreferenciaAvatarProjeto = Objects.requireNonNull(
+                consultarPreferenciaAvatarProjeto,
+                "consultarPreferenciaAvatarProjeto é obrigatório"
         );
     }
 
@@ -174,43 +181,33 @@ public class FluxoPublicoController {
     private CadastroApiResposta processarCriacaoCadastro(final CadastroApiRequest requisicao,
                                                          final HttpServletRequest servletRequest,
                                                          final ConviteOrganizacionalValidado conviteOrganizacional) {
-        final String emailMascarado = mascararIdentificador(requisicao.emailPrincipal());
-        final String usuarioMascarado = mascararIdentificador(requisicao.usuario());
-        final String telefoneMascarado = mascararIdentificador(Objects.requireNonNullElse(requisicao.telefone(), ""));
         LOGGER.info(
-                "cadastro_publico_recebido usuario={} email={} telefone={} aplicacaoId={} plataforma={} tipoPessoa={} ip={}",
-                usuarioMascarado,
-                emailMascarado,
-                telefoneMascarado,
-                requisicao.aplicacaoId(),
+                "cadastro_publico_recebido plataforma={} tipoPessoa={}",
                 requisicao.plataformaApp(),
-                requisicao.tipoPessoa(),
-                extrairIp(servletRequest)
+                requisicao.tipoPessoa()
         );
         try {
             validarRegrasCadastro(requisicao);
-            List<VinculoSocialConfirmadoCadastro> vinculosSociaisConfirmados =
-                    resolverVinculosSociaisConfirmadosDoCadastro(requisicao);
             List<AvatarCadastroConfirmado> avataresConfirmados =
                     resolverAvataresConfirmadosDoCadastro(requisicao);
+            clienteAutenticacaoSessao.validarAtestacaoApp(requisicao.atestacao().paraEntrada());
+            avaliarSegurancaAplicativo(
+                    "CADASTRO",
+                    requisicao.aplicacaoId(),
+                    requisicao.plataformaApp().name(),
+                    requisicao.segurancaAplicativo(),
+                    requisicao.emailPrincipal()
+            );
+            List<VinculoSocialConfirmadoCadastro> vinculosSociaisConfirmados =
+                    resolverVinculosSociaisConfirmadosDoCadastro(requisicao);
             LOGGER.info(
-                    "qa_cadastro_publico_payload_social_avatar_recebido usuario={} email={} vinculosSociaisConfirmados={} vinculosAvatarPreferidos={} avataresCadastroConfirmados={} avataresPreferidos={}",
-                    usuarioMascarado,
-                    emailMascarado,
+                    "qa_cadastro_publico_payload_social_avatar_recebido vinculosSociaisConfirmados={} vinculosAvatarPreferidos={} avataresCadastroConfirmados={} avataresPreferidos={}",
                     vinculosSociaisConfirmados.size(),
                     vinculosSociaisConfirmados.stream()
                             .filter(VinculoSocialConfirmadoCadastro::avatarPreferido)
                             .count(),
                     avataresConfirmados.size(),
                     avataresConfirmados.stream().filter(AvatarCadastroConfirmado::preferido).count()
-            );
-            atestacaoAppServico.validarComprovante(requisicao.atestacao().paraEntrada());
-            avaliacaoSegurancaAplicativoService.avaliar(
-                    "CADASTRO",
-                    requisicao.aplicacaoId(),
-                    requisicao.plataformaApp().name(),
-                    requisicao.segurancaAplicativo(),
-                    requisicao.emailPrincipal()
             );
             CadastroInternoRealizado cadastro = cadastroContaInternaServico.cadastrarPublico(
                     requisicao.tipoPessoa(),
@@ -234,10 +231,7 @@ public class FluxoPublicoController {
                     avataresConfirmados
             );
             LOGGER.info(
-                    "cadastro_publico_concluido cadastroId={} usuario={} email={} status={} proximoPasso={}",
-                    cadastro.cadastroId(),
-                    usuarioMascarado,
-                    emailMascarado,
+                    "cadastro_publico_concluido status={} proximoPasso={}",
                     STATUS_PENDENTE_EMAIL,
                     "VALIDAR_CONTATOS"
             );
@@ -252,21 +246,15 @@ public class FluxoPublicoController {
             );
         } catch (FluxoPublicoException exception) {
             LOGGER.warn(
-                    "cadastro_publico_rejeitado codigo={} status={} usuario={} email={} detalhes={}",
+                    "cadastro_publico_rejeitado codigo={} status={}",
                     exception.getCodigo(),
-                    exception.getStatus().value(),
-                    usuarioMascarado,
-                    emailMascarado,
-                    exception.getDetalhes()
+                    exception.getStatus().value()
             );
             throw exception;
         } catch (ResponseStatusException exception) {
             LOGGER.warn(
-                    "cadastro_publico_invalido status={} motivo={} usuario={} email={}",
-                    exception.getStatusCode().value(),
-                    Objects.requireNonNullElse(exception.getReason(), ""),
-                    usuarioMascarado,
-                    emailMascarado
+                    "cadastro_publico_invalido status={}",
+                    exception.getStatusCode().value()
             );
             throw exception;
         }
@@ -392,39 +380,25 @@ public class FluxoPublicoController {
         String loginNormalizado = requisicao.login().trim().toLowerCase(Locale.ROOT);
         LoginPublicoResolvido loginResolvido = resolverLoginPublico(loginNormalizado);
         ProjetoFluxoPublicoResolvido projeto = resolvedorProjetoFluxoPublico.resolverAtivo(requisicao.aplicacaoId());
-        String loginMascarado = mascararIdentificador(loginNormalizado);
-        String instalacaoMascarada = mascararIdentificador(requisicao.dispositivo().identificadorInstalacao());
-        String identificadorAplicativo = resolverIdentificadorAplicativo(requisicao);
-        LOGGER.info(
-                "login_publico_recebido login={} aplicacaoId={} plataforma={} instalacao={} identificadorAplicativo={} ip={}",
-                loginMascarado,
-                requisicao.aplicacaoId(),
-                requisicao.dispositivo().plataforma(),
-                instalacaoMascarada,
-                identificadorAplicativo,
-                extrairIp(servletRequest)
-        );
+        LOGGER.info("login_publico_recebido");
 
         try {
-            atestacaoAppServico.validarComprovante(requisicao.atestacao().paraEntrada());
+            clienteAutenticacaoSessao.validarAtestacaoApp(requisicao.atestacao().paraEntrada());
             LOGGER.info(
-                    "login_publico_atestacao_validada login={} provedor={} tipoComprovante={}",
-                    loginMascarado,
+                    "login_publico_atestacao_validada provedor={} tipoComprovante={}",
                     requisicao.atestacao().provedor(),
                     requisicao.atestacao().tipoComprovante()
             );
         } catch (AtestacaoAppInvalidaException exception) {
             LOGGER.warn(
-                    "login_publico_atestacao_rejeitada login={} provedor={} tipoComprovante={} motivo={}",
-                    loginMascarado,
+                    "login_publico_atestacao_rejeitada provedor={} tipoComprovante={}",
                     requisicao.atestacao().provedor(),
-                    requisicao.atestacao().tipoComprovante(),
-                    exception.getMessage()
+                    requisicao.atestacao().tipoComprovante()
             );
             throw exception;
         }
         try {
-            avaliacaoSegurancaAplicativoService.avaliar(
+            avaliarSegurancaAplicativo(
                     "LOGIN",
                     requisicao.aplicacaoId(),
                     requisicao.dispositivo().plataforma(),
@@ -432,9 +406,7 @@ public class FluxoPublicoController {
                     loginResolvido.loginCanonico()
             );
             LOGGER.info(
-                    "login_publico_seguranca_aprovada login={} provedorAtestacao={} scoreRiscoLocal={} assinaturaValida={} identidadeAplicativoValida={} sinaisRisco={}",
-                    loginMascarado,
-                    requisicao.segurancaAplicativo().provedorAtestacao(),
+                    "login_publico_seguranca_aprovada scoreRiscoLocal={} assinaturaValida={} identidadeAplicativoValida={} sinaisRisco={}",
                     requisicao.segurancaAplicativo().scoreRiscoLocal(),
                     requisicao.segurancaAplicativo().assinaturaValida(),
                     requisicao.segurancaAplicativo().identidadeAplicativoValida(),
@@ -442,11 +414,8 @@ public class FluxoPublicoController {
             );
         } catch (FluxoPublicoException exception) {
             LOGGER.warn(
-                    "login_publico_seguranca_rejeitada login={} provedorAtestacao={} scoreRiscoLocal={} motivo={}",
-                    loginMascarado,
-                    requisicao.segurancaAplicativo().provedorAtestacao(),
-                    requisicao.segurancaAplicativo().scoreRiscoLocal(),
-                    exception.getMessage()
+                    "login_publico_seguranca_rejeitada scoreRiscoLocal={}",
+                    requisicao.segurancaAplicativo().scoreRiscoLocal()
             );
             throw exception;
         }
@@ -463,17 +432,14 @@ public class FluxoPublicoController {
                     exception
             );
             LOGGER.warn(
-                    "login_publico_autenticacao_rejeitada login={} codigo={} status={} motivo={}",
-                    loginMascarado,
+                    "login_publico_autenticacao_rejeitada codigo={} status={}",
                     erroMapeado.getCodigo(),
-                    erroMapeado.getStatus().value(),
-                    Objects.requireNonNullElse(exception.getReason(), "")
+                    erroMapeado.getStatus().value()
             );
             throw erroMapeado;
         }
         LOGGER.info(
-                "login_publico_credenciais_validadas login={} autenticado={} expiresIn={}",
-                loginMascarado,
+                "login_publico_credenciais_validadas autenticado={} expiresIn={}",
                 sessao.autenticado(),
                 sessao.expiresIn()
         );
@@ -481,8 +447,7 @@ public class FluxoPublicoController {
                 .or(loginResolvido::contextoResolvido)
                 .orElseThrow(() -> {
                     LOGGER.warn(
-                            "login_publico_contexto_ausente login={} motivo=conta_nao_liberada",
-                            loginMascarado
+                            "login_publico_contexto_ausente motivo=conta_nao_liberada"
                     );
                     return new FluxoPublicoException(
                             HttpStatus.FORBIDDEN,
@@ -493,8 +458,7 @@ public class FluxoPublicoController {
         String statusPerfilSistema = Objects.requireNonNullElse(contexto.statusPerfilSistema(), STATUS_LIBERADO);
         if (!STATUS_LIBERADO.equalsIgnoreCase(statusPerfilSistema)) {
             LOGGER.warn(
-                    "login_publico_contexto_bloqueado login={} statusPerfilSistema={}",
-                    loginMascarado,
+                    "login_publico_contexto_bloqueado statusPerfilSistema={}",
                     statusPerfilSistema
             );
             throw new FluxoPublicoException(
@@ -505,17 +469,15 @@ public class FluxoPublicoController {
         }
         DispositivoSessaoRegistrado dispositivoRegistrado = registroDispositivoLoginSilenciosoService.registrar(
                 contexto,
-                requisicao.dispositivo()
+                mapearDispositivoSessao(requisicao.dispositivo())
         );
         LOGGER.info(
-                "login_publico_sucesso login={} perfilSistemaId={} statusPerfilSistema={} tokenDispositivoEmitido={} tokenDispositivoExpiraEm={}",
-                loginMascarado,
-                contexto.perfilSistemaId(),
+                "login_publico_sucesso statusPerfilSistema={} tokenDispositivoEmitido={} tokenDispositivoExpiraEm={}",
                 statusPerfilSistema,
                 dispositivoRegistrado.tokenDispositivo() != null && !dispositivoRegistrado.tokenDispositivo().isBlank(),
                 dispositivoRegistrado.tokenDispositivoExpiraEm()
         );
-        AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto avatarPreferido = buscarAvatarPreferido(contexto, projeto);
+        PreferenciaAvatarProjeto avatarPreferido = buscarAvatarPreferido(contexto, projeto);
         return new SessaoApiResposta(
                 sessao.autenticado(),
                 sessao.tipoToken(),
@@ -541,37 +503,24 @@ public class FluxoPublicoController {
     public SessaoApiResposta criarSessaoSocial(@Valid @RequestBody final CriarSessaoSocialApiRequest requisicao,
                                                final HttpServletRequest servletRequest) {
         String provedorNormalizado = requisicao.provedor().trim().toLowerCase(Locale.ROOT);
-        String instalacaoMascarada = mascararIdentificador(requisicao.dispositivo().identificadorInstalacao());
-        String identificadorAplicativo = resolverIdentificadorAplicativo(requisicao);
-        LOGGER.info(
-                "login_social_publico_recebido provedor={} aplicacaoId={} plataforma={} instalacao={} identificadorAplicativo={} ip={}",
-                provedorNormalizado,
-                requisicao.aplicacaoId(),
-                requisicao.dispositivo().plataforma(),
-                instalacaoMascarada,
-                identificadorAplicativo,
-                extrairIp(servletRequest)
-        );
+        LOGGER.info("login_social_publico_recebido");
 
         try {
-            atestacaoAppServico.validarComprovante(requisicao.atestacao().paraEntrada());
+            clienteAutenticacaoSessao.validarAtestacaoApp(requisicao.atestacao().paraEntrada());
             LOGGER.info(
-                    "login_social_publico_atestacao_validada provedor={} tipoComprovante={}",
-                    provedorNormalizado,
+                    "login_social_publico_atestacao_validada tipoComprovante={}",
                     requisicao.atestacao().tipoComprovante()
             );
         } catch (AtestacaoAppInvalidaException exception) {
             LOGGER.warn(
-                    "login_social_publico_atestacao_rejeitada provedor={} tipoComprovante={} motivo={}",
-                    provedorNormalizado,
-                    requisicao.atestacao().tipoComprovante(),
-                    exception.getMessage()
+                    "login_social_publico_atestacao_rejeitada tipoComprovante={}",
+                    requisicao.atestacao().tipoComprovante()
             );
             throw exception;
         }
 
         try {
-            avaliacaoSegurancaAplicativoService.avaliar(
+            avaliarSegurancaAplicativo(
                     "LOGIN_SOCIAL",
                     requisicao.aplicacaoId(),
                     requisicao.dispositivo().plataforma(),
@@ -579,9 +528,7 @@ public class FluxoPublicoController {
                     provedorNormalizado
             );
             LOGGER.info(
-                    "login_social_publico_seguranca_aprovada provedor={} provedorAtestacao={} scoreRiscoLocal={} assinaturaValida={} identidadeAplicativoValida={} sinaisRisco={}",
-                    provedorNormalizado,
-                    requisicao.segurancaAplicativo().provedorAtestacao(),
+                    "login_social_publico_seguranca_aprovada scoreRiscoLocal={} assinaturaValida={} identidadeAplicativoValida={} sinaisRisco={}",
                     requisicao.segurancaAplicativo().scoreRiscoLocal(),
                     requisicao.segurancaAplicativo().assinaturaValida(),
                     requisicao.segurancaAplicativo().identidadeAplicativoValida(),
@@ -589,11 +536,8 @@ public class FluxoPublicoController {
             );
         } catch (FluxoPublicoException exception) {
             LOGGER.warn(
-                    "login_social_publico_seguranca_rejeitada provedor={} provedorAtestacao={} scoreRiscoLocal={} motivo={}",
-                    provedorNormalizado,
-                    requisicao.segurancaAplicativo().provedorAtestacao(),
-                    requisicao.segurancaAplicativo().scoreRiscoLocal(),
-                    exception.getMessage()
+                    "login_social_publico_seguranca_rejeitada scoreRiscoLocal={}",
+                    requisicao.segurancaAplicativo().scoreRiscoLocal()
             );
             throw exception;
         }
@@ -616,18 +560,15 @@ public class FluxoPublicoController {
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() == HttpStatus.UNAUTHORIZED) {
                 LOGGER.warn(
-                        "login_social_publico_rejeitado provedor={} status={} motivo={}",
-                        provedorNormalizado,
-                        exception.getStatusCode().value(),
-                        exception.getReason()
+                        "login_social_publico_rejeitado status={}",
+                        exception.getStatusCode().value()
                 );
                 throw erroAutenticacaoSocialInvalida();
             }
             throw exception;
         }
         LOGGER.info(
-                "login_social_publico_sessao_emitida provedor={} autenticado={} expiresIn={}",
-                provedorNormalizado,
+                "login_social_publico_sessao_emitida autenticado={} expiresIn={}",
                 sessao.autenticado(),
                 sessao.expiresIn()
         );
@@ -636,8 +577,7 @@ public class FluxoPublicoController {
                 credencialSocial
         ).orElseThrow(() -> {
             LOGGER.warn(
-                    "login_social_publico_contexto_ausente provedor={} motivo=conta_nao_liberada",
-                    provedorNormalizado
+                    "login_social_publico_contexto_ausente motivo=conta_nao_liberada"
             );
             return new FluxoPublicoException(
                     HttpStatus.FORBIDDEN,
@@ -648,8 +588,7 @@ public class FluxoPublicoController {
         String statusPerfilSistema = Objects.requireNonNullElse(contexto.statusPerfilSistema(), STATUS_LIBERADO);
         if (!STATUS_LIBERADO.equalsIgnoreCase(statusPerfilSistema)) {
             LOGGER.warn(
-                    "login_social_publico_contexto_bloqueado provedor={} statusPerfilSistema={}",
-                    provedorNormalizado,
+                    "login_social_publico_contexto_bloqueado statusPerfilSistema={}",
                     statusPerfilSistema
             );
             throw new FluxoPublicoException(
@@ -659,7 +598,7 @@ public class FluxoPublicoController {
             );
         }
         ProjetoFluxoPublicoResolvido projeto = resolvedorProjetoFluxoPublico.resolverAtivo(requisicao.aplicacaoId());
-        AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto avatarPreferido = buscarAvatarPreferido(contexto, projeto);
+        PreferenciaAvatarProjeto avatarPreferido = buscarAvatarPreferido(contexto, projeto);
         return new SessaoApiResposta(
                 sessao.autenticado(),
                 sessao.tipoToken(),
@@ -684,24 +623,33 @@ public class FluxoPublicoController {
     private CredencialSocialNativaValidada validarCredencialSocialNativa(
             final String provedorNormalizado,
             final CriarSessaoSocialApiRequest requisicao) {
+        // O app usa o desafio público de login como nonce da credencial Apple.
+        String nonceEsperado = "apple".equals(provedorNormalizado)
+                ? requisicao.atestacao().desafioBase64()
+                : null;
+        CredencialSocialNativaValidada credencial =
+                validarCredencialSocialNativa(provedorNormalizado, requisicao.tokenExterno(), nonceEsperado);
+        return new CredencialSocialNativaValidada(
+                credencial.provedor(),
+                credencial.identificadorExterno(),
+                credencial.email(),
+                normalizarTexto(credencial.nomeUsuarioExterno(), requisicao.nomeUsuarioExterno()),
+                normalizarTexto(credencial.nomeExibicaoExterno(), requisicao.nomeCompleto()),
+                normalizarTexto(credencial.urlAvatarExterno(), requisicao.urlAvatarExterno())
+        );
+    }
+
+    private CredencialSocialNativaValidada validarCredencialSocialNativa(
+            final String provedorNormalizado,
+            final String tokenExterno,
+            final String nonceEsperado) {
         try {
-            CredencialSocialNativaValidada credencial =
-                    validadorCredencialSocialNativa.validar(provedorNormalizado, requisicao.tokenExterno());
-            return new CredencialSocialNativaValidada(
-                    credencial.provedor(),
-                    credencial.identificadorExterno(),
-                    credencial.email(),
-                    normalizarTexto(credencial.nomeUsuarioExterno(), requisicao.nomeUsuarioExterno()),
-                    normalizarTexto(credencial.nomeExibicaoExterno(), requisicao.nomeCompleto()),
-                    normalizarTexto(credencial.urlAvatarExterno(), requisicao.urlAvatarExterno())
-            );
+            return validadorCredencialSocialNativa.validar(provedorNormalizado, tokenExterno, nonceEsperado);
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() == HttpStatus.UNAUTHORIZED) {
                 LOGGER.warn(
-                        "login_social_publico_rejeitado provedor={} status={} motivo={}",
-                        provedorNormalizado,
-                        exception.getStatusCode().value(),
-                        exception.getReason()
+                        "login_social_publico_rejeitado status={}",
+                        exception.getStatusCode().value()
                 );
                 throw erroAutenticacaoSocialInvalida();
             }
@@ -719,7 +667,7 @@ public class FluxoPublicoController {
 
     private Optional<String> subFormaAcessoSocialVinculadaLocalmente(
             final CredencialSocialNativaValidada credencialSocial) {
-        return localizadorUsuarioFormaAcesso.localizarSubPorFormaSocial(
+        return consultarFormasAcessoUsuario.localizarSubPorFormaSocial(
                 credencialSocial.provedor().getAliasFormaAcesso(),
                 credencialSocial.identificadorExterno()
         );
@@ -837,19 +785,32 @@ public class FluxoPublicoController {
         return valor.trim().toLowerCase(Locale.ROOT);
     }
 
-    private AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto buscarAvatarPreferido(
+    /**
+     * Consulta a preferência de avatar para o contexto de pessoa e projeto atuais.
+     *
+     * @param contexto pessoa autenticada; pode ser nula quando a sessão ainda não a resolveu.
+     * @param projeto projeto ativo que delimita a preferência; pode ser nulo.
+     * @return preferência encontrada, ou uma preferência vazia quando faltarem dados de contexto.
+     */
+    private PreferenciaAvatarProjeto buscarAvatarPreferido(
             final ContextoPessoaPerfilSistema contexto,
             final ProjetoFluxoPublicoResolvido projeto) {
         if (contexto == null || projeto == null) {
-            return AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto.vazia();
+            return PreferenciaAvatarProjeto.vazia();
         }
-        return avatarSocialProjetoJdbc.buscarPreferencia(
+        return consultarPreferenciaAvatarProjeto.consultar(
                 contexto.sub(),
                 projeto.clienteEcossistemaId()
         );
     }
 
-    private String resolverOrigemAvatar(final AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto preferencia) {
+    /**
+     * Converte a preferência de domínio no código de origem exposto pela API pública.
+     *
+     * @param preferencia preferência previamente resolvida; pode ser nula.
+     * @return código da origem normalizado, ou {@code null} quando não houver origem.
+     */
+    private String resolverOrigemAvatar(final PreferenciaAvatarProjeto preferencia) {
         if (preferencia == null) {
             return null;
         }
@@ -862,16 +823,6 @@ public class FluxoPublicoController {
         return StringUtils.hasText(preferencia.origem())
                 ? preferencia.origem().trim().toUpperCase(Locale.ROOT)
                 : null;
-    }
-
-    private static String resolverIdentificadorAplicativo(final CriarSessaoSocialApiRequest requisicao) {
-        return Optional.ofNullable(requisicao.segurancaAplicativo().bundleIdentifier())
-                .map(String::trim)
-                .filter(valor -> !valor.isEmpty())
-                .or(() -> Optional.ofNullable(requisicao.segurancaAplicativo().packageName())
-                        .map(String::trim)
-                        .filter(valor -> !valor.isEmpty()))
-                .orElse(requisicao.aplicacaoId());
     }
 
     private LoginPublicoResolvido resolverLoginPublico(final String loginNormalizado) {
@@ -986,7 +937,7 @@ public class FluxoPublicoController {
         return List.copyOf(avatares.values());
     }
 
-    private static List<VinculoSocialConfirmadoCadastro> resolverVinculosSociaisConfirmadosDoCadastro(
+    private List<VinculoSocialConfirmadoCadastro> resolverVinculosSociaisConfirmadosDoCadastro(
             final CadastroApiRequest requisicao) {
         Map<String, VinculoSocialConfirmadoCadastro> vinculos = new LinkedHashMap<>();
         if (requisicao.vinculosSociaisConfirmados() != null) {
@@ -996,26 +947,36 @@ public class FluxoPublicoController {
         return List.copyOf(vinculos.values());
     }
 
-    private static void adicionarVinculoSocialConfirmado(
+    private void adicionarVinculoSocialConfirmado(
             final Map<String, VinculoSocialConfirmadoCadastro> vinculos,
             final VinculoSocialConfirmadoApiRequest vinculo) {
         if (vinculo == null) {
             return;
         }
         String provedor = normalizarTexto(vinculo.provedor());
-        String identificadorExterno = normalizarTexto(vinculo.identificadorExterno());
-        if (!StringUtils.hasText(provedor) || !StringUtils.hasText(identificadorExterno)) {
+        String tokenExterno = normalizarTexto(vinculo.tokenExterno());
+        if (!StringUtils.hasText(provedor) || !StringUtils.hasText(tokenExterno)) {
             return;
         }
+        CredencialSocialNativaValidada credencial =
+                validarCredencialSocialNativa(provedor, tokenExterno, vinculo.nonceEsperado());
+        String identificadorExterno = normalizarTexto(credencial.identificadorExterno());
+        if (!StringUtils.hasText(identificadorExterno)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "A credencial social validada não possui identificador externo."
+            );
+        }
+        provedor = credencial.provedor().getAliasApi();
         vinculos.put(
                 (provedor + "::" + identificadorExterno).toLowerCase(Locale.ROOT),
                 new VinculoSocialConfirmadoCadastro(
                         provedor,
                         identificadorExterno,
-                        normalizarTexto(vinculo.nomeUsuarioExterno()),
-                        normalizarTexto(vinculo.email()),
-                        normalizarTexto(vinculo.nomeCompleto()),
-                        normalizarTexto(vinculo.urlAvatarExterno()),
+                        normalizarTexto(credencial.nomeUsuarioExterno(), vinculo.nomeUsuarioExterno()),
+                        normalizarTexto(credencial.email()),
+                        normalizarTexto(credencial.nomeExibicaoExterno(), vinculo.nomeCompleto()),
+                        normalizarTexto(credencial.urlAvatarExterno(), vinculo.urlAvatarExterno()),
                         Boolean.TRUE.equals(vinculo.avatarPreferido())
                 )
         );
@@ -1149,6 +1110,60 @@ public class FluxoPublicoController {
         return contexto.vazio() ? null : contexto;
     }
 
+    /**
+     * Converte os metadados HTTP do dispositivo para o comando de sessão.
+     *
+     * @param request dados do dispositivo enviados pelo aplicativo cliente.
+     * @return comando independente do contrato REST para a aplicação.
+     */
+    private DispositivoSessaoComando mapearDispositivoSessao(
+            final com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest request) {
+        return new DispositivoSessaoComando(
+                request.plataforma(),
+                request.aplicacaoId(),
+                request.identificadorInstalacao(),
+                request.modelo(),
+                request.fabricante(),
+                request.sistemaOperacional(),
+                request.versaoSistema(),
+                request.versaoApp());
+    }
+
+    /**
+     * Converte os sinais HTTP e delega a avaliação à camada de aplicação.
+     *
+     * @param operacao operação pública protegida.
+     * @param aplicacaoId aplicativo que iniciou o fluxo.
+     * @param plataformaEsperada plataforma esperada para a operação.
+     * @param request sinais recebidos no contrato REST.
+     * @param sujeitoAuditoria identificador usado no registro de auditoria.
+     */
+    private void avaliarSegurancaAplicativo(
+            final String operacao,
+            final String aplicacaoId,
+            final String plataformaEsperada,
+            final com.eickrono.api.identidade.apresentacao.dto.fluxo.SegurancaAplicativoApiRequest request,
+            final String sujeitoAuditoria) {
+        SegurancaAplicativoComando seguranca = new SegurancaAplicativoComando(
+                request.plataforma(),
+                request.provedorAtestacao(),
+                request.rootOuJailbreak(),
+                request.debuggerDetectado(),
+                request.hookingSuspeito(),
+                request.tamperSuspeito(),
+                request.riscoCapturaTela(),
+                request.assinaturaValida(),
+                request.identidadeAplicativoValida(),
+                request.sinaisRisco(),
+                request.scoreRiscoLocal(),
+                request.packageName(),
+                request.bundleIdentifier(),
+                request.teamIdentifier(),
+                request.assinaturaSha256());
+        avaliacaoSegurancaAplicativoService.avaliar(new AvaliacaoSegurancaAplicativoComando(
+                operacao, aplicacaoId, plataformaEsperada, seguranca, sujeitoAuditoria));
+    }
+
     private FluxoPublicoException mapearErroLoginPublico(final String aplicacaoId,
                                                          final String loginNormalizado,
                                                          final ResponseStatusException exception) {
@@ -1215,42 +1230,6 @@ public class FluxoPublicoController {
             return servletRequest.getRemoteAddr();
         }
         return forwardedFor.split(",")[0].trim();
-    }
-
-    private static String mascararIdentificador(final String valor) {
-        if (valor == null || valor.isBlank()) {
-            return "vazio";
-        }
-        String normalizado = valor.trim().toLowerCase(Locale.ROOT);
-        int indiceArroba = normalizado.indexOf('@');
-        if (indiceArroba > 0) {
-            return mascararTrecho(normalizado.substring(0, indiceArroba))
-                    + "@"
-                    + mascararTrecho(normalizado.substring(indiceArroba + 1));
-        }
-        return mascararTrecho(normalizado);
-    }
-
-    private static String mascararTrecho(final String valor) {
-        if (valor == null || valor.isBlank()) {
-            return "vazio";
-        }
-        if (valor.length() <= 2) {
-            return "*".repeat(valor.length());
-        }
-        return valor.charAt(0) + "***" + valor.charAt(valor.length() - 1);
-    }
-
-    private static String resolverIdentificadorAplicativo(final CriarSessaoApiRequest requisicao) {
-        if (requisicao.segurancaAplicativo().bundleIdentifier() != null
-                && !requisicao.segurancaAplicativo().bundleIdentifier().isBlank()) {
-            return requisicao.segurancaAplicativo().bundleIdentifier();
-        }
-        if (requisicao.segurancaAplicativo().packageName() != null
-                && !requisicao.segurancaAplicativo().packageName().isBlank()) {
-            return requisicao.segurancaAplicativo().packageName();
-        }
-        return requisicao.aplicacaoId();
     }
 
     private record LoginPublicoResolvido(

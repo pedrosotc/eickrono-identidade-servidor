@@ -1,14 +1,15 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaTokenDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -30,20 +31,20 @@ public class RegistroDispositivoLoginSilenciosoService {
 
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
+    private final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
     private final TokenDispositivoService tokenDispositivoService;
-    private final DispositivoProperties dispositivoProperties;
+    private final PoliticaTokenDispositivo dispositivoProperties;
     private final AuditoriaService auditoriaService;
     private final Clock clock;
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
     public RegistroDispositivoLoginSilenciosoService(
-            final DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
+            final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc,
             final DispositivoIdentidadeService dispositivoIdentidadeService,
             final TokenDispositivoService tokenDispositivoService,
-            final DispositivoProperties dispositivoProperties,
+            final PoliticaTokenDispositivo dispositivoProperties,
             final AuditoriaService auditoriaService,
             final Clock clock) {
         this.dispositivoCanonicoJdbc = Objects.requireNonNull(
@@ -58,11 +59,18 @@ public class RegistroDispositivoLoginSilenciosoService {
         this.clock = Objects.requireNonNull(clock, "clock é obrigatório");
     }
 
+    /**
+     * Registra ou atualiza silenciosamente o dispositivo autenticado e emite token.
+     *
+     * @param contexto informações da pessoa e do perfil habilitado na sessão.
+     * @param dispositivo dados do dispositivo já convertidos pelo adaptador de entrada.
+     * @return token de dispositivo emitido e seu instante de expiração.
+     */
     @Transactional
     public DispositivoSessaoRegistrado registrar(final ContextoPessoaPerfilSistema contexto,
-                                                 final DispositivoSessaoApiRequest dispositivo) {
+                                                 final DispositivoSessaoComando dispositivo) {
         ContextoPessoaPerfilSistema contextoObrigatorio = Objects.requireNonNull(contexto, "contexto é obrigatório");
-        DispositivoSessaoApiRequest dispositivoObrigatorio = Objects.requireNonNull(
+        DispositivoSessaoComando dispositivoObrigatorio = Objects.requireNonNull(
                 dispositivo, "dispositivo é obrigatório");
         OffsetDateTime agora = OffsetDateTime.now(clock);
         String fingerprint = derivarFingerprint(dispositivoObrigatorio);
@@ -84,7 +92,7 @@ public class RegistroDispositivoLoginSilenciosoService {
                 null,
                 StatusRegistroDispositivo.CONFIRMADO,
                 agora,
-                agora.plusHours(dispositivoProperties.getToken().getValidadeHoras())
+                agora.plusHours(dispositivoProperties.validadeTokenHoras())
         );
         registro.definirStatus(StatusRegistroDispositivo.CONFIRMADO, agora);
         dispositivoCanonicoJdbc.salvarRegistro(registro);
@@ -125,7 +133,13 @@ public class RegistroDispositivoLoginSilenciosoService {
         );
     }
 
-    private String derivarFingerprint(final DispositivoSessaoApiRequest dispositivo) {
+    /**
+     * Deriva o identificador estável do dispositivo sem persistir seus dados brutos.
+     *
+     * @param dispositivo atributos de aplicação usados na composição do HMAC.
+     * @return impressão digital hexadecimal protegida pelo segredo configurado.
+     */
+    private String derivarFingerprint(final DispositivoSessaoComando dispositivo) {
         String base = String.join("|",
                 normalizarObrigatorio(dispositivo.plataforma(), "plataforma").toUpperCase(Locale.ROOT),
                 normalizarOpcional(dispositivo.identificadorInstalacao()),
@@ -135,7 +149,7 @@ public class RegistroDispositivoLoginSilenciosoService {
                 normalizarOpcional(dispositivo.versaoSistema()),
                 normalizarOpcional(dispositivo.versaoApp())
         );
-        String segredo = dispositivoProperties.getToken().getSegredoHmac();
+        String segredo = dispositivoProperties.segredoHmacToken();
         if (!StringUtils.hasText(segredo)) {
             throw new IllegalStateException("identidade.dispositivo.token.segredo-hmac deve ser configurado");
         }

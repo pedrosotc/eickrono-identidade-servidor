@@ -22,11 +22,11 @@ em `dev`, `hml` e `stg`.
 
 ### 2.1 Swagger UI
 
-- `http://localhost:19081/swagger-ui/index.html`
+- `https://localhost:19081/swagger-ui/index.html`
 
 ### 2.2 OpenAPI JSON
 
-- `http://localhost:19081/v3/api-docs`
+- `https://localhost:19081/v3/api-docs`
 
 ### 2.3 Credenciais
 
@@ -81,6 +81,6 @@ Entao, na pratica:
 | Ambiente | Swagger UI | OpenAPI JSON | Credencial |
 | --- | --- | --- | --- |
 | `dev` via compose | `http://localhost:8081/swagger-ui/index.html` | `http://localhost:8081/v3/api-docs` | nao exige |
-| `hml` local via compose | `http://localhost:19081/swagger-ui/index.html` | `http://localhost:19081/v3/api-docs` | `swagger / swagger-hml` |
+| `hml` local via compose | `https://localhost:19081/swagger-ui/index.html` | `https://localhost:19081/v3/api-docs` | `swagger / swagger-hml` |
 | `stg` via compose | `http://localhost:18081/swagger-ui/index.html` | `http://localhost:18081/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` |
 | `stg` publico | `https://id-stg.eickrono.store/swagger-ui/index.html` | `https://id-stg.eickrono.store/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` + IP permitido |

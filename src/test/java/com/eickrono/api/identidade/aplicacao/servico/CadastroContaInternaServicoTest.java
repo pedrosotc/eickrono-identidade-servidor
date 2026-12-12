@@ -21,12 +21,16 @@ import com.eickrono.api.identidade.aplicacao.modelo.CadastroKeycloakProvisionado
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroInternoRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ConfirmacaoEmailCadastroPublicoRealizada;
 import com.eickrono.api.identidade.aplicacao.modelo.ConviteOrganizacionalValidado;
-import com.eickrono.api.identidade.aplicacao.modelo.ContextoSolicitacaoFluxoPublico;
+import com.eickrono.api.identidade.dominio.modelo.ContextoSolicitacaoFluxoPublico;
 import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.ProvisionamentoPerfilSistemaRealizado;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AvatarSocialProjetoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroAvatarConfirmadoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroVinculoSocialConfirmadoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.ConfirmadorPessoaCanonicaCadastroPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
@@ -73,7 +77,7 @@ class CadastroContaInternaServicoTest {
     private ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak;
 
     @Mock
-    private ConfirmadorPessoaCanonicaCadastroJdbc confirmadorPessoaCanonicaCadastro;
+    private ConfirmadorPessoaCanonicaCadastroPortaSaida confirmadorPessoaCanonicaCadastro;
 
     @Mock
     private CanalEnvioCodigoCadastroEmail canalEnvioCodigoCadastroEmail;
@@ -88,13 +92,13 @@ class CadastroContaInternaServicoTest {
     private AuditoriaService auditoriaService;
 
     @Mock
-    private CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc;
+    private CadastroAvatarConfirmadoPortaSaida cadastroAvatarConfirmadoJdbc;
 
     @Mock
-    private CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc;
+    private CadastroVinculoSocialConfirmadoPortaSaida cadastroVinculoSocialConfirmadoJdbc;
 
     @Mock
-    private AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc;
 
     @Mock
     private ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;

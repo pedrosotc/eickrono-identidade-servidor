@@ -5,12 +5,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ArquivoAvatarArmazenado;
+import com.eickrono.api.identidade.aplicacao.comando.MaterializarPendenciasRemocaoAvatarComando;
+import com.eickrono.api.identidade.aplicacao.resultado.MaterializarPendenciasRemocaoAvatarResultado;
 import com.eickrono.api.identidade.aplicacao.servico.AvatarUsuarioUploadService;
 import com.eickrono.api.identidade.aplicacao.servico.PendenciaRemocaoAvatarUsuarioService;
 import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiRequest;
 import com.eickrono.api.identidade.apresentacao.dto.avatar.MaterializarPendenciasRemocaoAvatarInternoApiResponse;
 import com.eickrono.api.identidade.apresentacao.dto.avatar.UploadAvatarUsuarioInternoApiRequest;
 import com.eickrono.api.identidade.apresentacao.dto.avatar.UploadAvatarUsuarioInternoApiResponse;
+import com.eickrono.api.identidade.infraestrutura.configuracao.IntegracaoInternaProperties;
 import com.eickrono.api.identidade.infraestrutura.configuracao.ValidadorChamadaInterna;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +44,7 @@ class AvatarUsuarioInternoControllerTest {
         AvatarUsuarioInternoController controller = new AvatarUsuarioInternoController(
                 avatarUsuarioUploadService,
                 pendenciaRemocaoAvatarUsuarioService,
+                new IntegracaoInternaProperties(),
                 validadorChamadaInterna
         );
         UploadAvatarUsuarioInternoApiRequest request = new UploadAvatarUsuarioInternoApiRequest(
@@ -74,7 +78,8 @@ class AvatarUsuarioInternoControllerTest {
         verify(validadorChamadaInterna).validar(
                 "segredo-interno",
                 jwt,
-                "AvatarUsuarioInternoController"
+                "AvatarUsuarioInternoController",
+                "eickrono-autenticacao-interno"
         );
         assertThat(response.urlAvatar()).isEqualTo("https://cdn.eickrono.test/avatares/thimisu/avatar.png");
         assertThat(response.storageKey()).isEqualTo("avatares/thimisu/hash.png");
@@ -90,6 +95,7 @@ class AvatarUsuarioInternoControllerTest {
         AvatarUsuarioInternoController controller = new AvatarUsuarioInternoController(
                 avatarUsuarioUploadService,
                 pendenciaRemocaoAvatarUsuarioService,
+                new IntegracaoInternaProperties(),
                 validadorChamadaInterna
         );
         MaterializarPendenciasRemocaoAvatarInternoApiRequest request =
@@ -98,15 +104,18 @@ class AvatarUsuarioInternoControllerTest {
                         "THIMISU",
                         List.of("22222222-2222-2222-2222-222222222222")
                 );
-        MaterializarPendenciasRemocaoAvatarInternoApiResponse respostaEsperada =
-                new MaterializarPendenciasRemocaoAvatarInternoApiResponse(
+        MaterializarPendenciasRemocaoAvatarResultado resultadoEsperado =
+                new MaterializarPendenciasRemocaoAvatarResultado(
                         "11111111-1111-1111-1111-111111111111",
                         "THIMISU",
                         1,
                         List.of("33333333-3333-3333-3333-333333333333"),
                         List.of("usuarios/222/avatar.png")
                 );
-        when(pendenciaRemocaoAvatarUsuarioService.materializar(request)).thenReturn(respostaEsperada);
+        when(pendenciaRemocaoAvatarUsuarioService.materializar(
+                new MaterializarPendenciasRemocaoAvatarComando(
+                        request.correlacaoId(), request.produto(), request.usuarioClienteIds())))
+                .thenReturn(resultadoEsperado);
 
         MaterializarPendenciasRemocaoAvatarInternoApiResponse response =
                 controller.materializarPendenciasRemocao("segredo-interno", jwt, request);
@@ -114,8 +123,14 @@ class AvatarUsuarioInternoControllerTest {
         verify(validadorChamadaInterna).validar(
                 "segredo-interno",
                 jwt,
-                "AvatarUsuarioInternoController"
+                "AvatarUsuarioInternoController",
+                "eickrono-autenticacao-interno"
         );
-        assertThat(response).isEqualTo(respostaEsperada);
+        assertThat(response).isEqualTo(new MaterializarPendenciasRemocaoAvatarInternoApiResponse(
+                resultadoEsperado.correlacaoId(),
+                resultadoEsperado.produto(),
+                resultadoEsperado.pendenciasMaterializadas(),
+                resultadoEsperado.avatarIds(),
+                resultadoEsperado.storageKeys()));
     }
 }

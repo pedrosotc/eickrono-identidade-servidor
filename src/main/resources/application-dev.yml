@@ -5,7 +5,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/eickrono_identidade
     username: eickrono_dev
-    password: senhaSuperSeguraDev
+    password: ${SPRING_DATASOURCE_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: update
@@ -18,8 +18,15 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://127.0.0.1:8080/realms/eickrono
-          jwk-set-uri: http://127.0.0.1:8080/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: ${OIDC_ISSUER_URI:https://192.168.0.49:8443/realms/eickrono}
+          jwk-set-uri: ${OIDC_JWKS_URI:https://192.168.0.49:8443/realms/eickrono/protocol/openid-connect/certs}
+
+server:
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    key-store: ${SERVER_SSL_KEY_STORE:file:../eickrono-autenticacao-servidor/infraestrutura/dev/certificados/api-identidade-eickrono.p12}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:${MTLS_KEYSTORE_SENHA}}
 
 seguranca:
   cors:
@@ -36,7 +43,7 @@ springdoc:
 documentacao:
   swagger:
     usuario: swagger
-    senha: swagger-dev
+    senha: ${DOCUMENTACAO_SWAGGER_SENHA:}
 
 logging:
   level:
@@ -44,7 +51,7 @@ logging:
 
 integracao:
   perfil:
-    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://localhost:8081}
+    disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:https://localhost:8443}
 
 identidade:
   avatar:
@@ -53,7 +60,7 @@ identidade:
       bucket: ${IDENTIDADE_AVATAR_STORAGE_BUCKET:avatares-dev}
       diretorio: ${IDENTIDADE_AVATAR_STORAGE_DIRETORIO:/var/lib/eickrono/avatares}
       region: ${IDENTIDADE_AVATAR_STORAGE_REGION:local}
-      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:http://localhost:8084/identidade/avatares/publicos}
+      public-url-base: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE:https://localhost:8084/identidade/avatares/publicos}
       max-bytes: ${IDENTIDADE_AVATAR_STORAGE_MAX_BYTES:5242880}
     remocao:
       pendencia-retencao-dias: ${IDENTIDADE_AVATAR_REMOCAO_PENDENCIA_RETENCAO_DIAS:30}
@@ -63,32 +70,8 @@ identidade:
   seguranca:
     app:
       modo-observacao: true
-  atestacao:
-    app:
-      permitir-validacao-local-sem-provedor-oficial: ${IDENTIDADE_ATESTACAO_APP_PERMITIR_VALIDACAO_LOCAL_SEM_PROVEDOR_OFICIAL:true}
-      google:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_HABILITADO:false}
-      apple:
-        habilitado: ${IDENTIDADE_ATESTACAO_APP_APPLE_HABILITADO:false}
-  cadastro:
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:8080}
-        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:admin-cli}
-  sessao:
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:8080}
-        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-local}
-        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
-        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:eickrono-autenticacao-interno}
-        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}}
-        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:app-flutter-local}
-        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
   dispositivo:
     token:
-      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET:dev-device-token-secret}
+      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}
     codigo:
-      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET:dev-codigo-secret}
+      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET}

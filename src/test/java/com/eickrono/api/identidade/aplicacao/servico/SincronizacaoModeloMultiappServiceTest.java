@@ -7,6 +7,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.eickrono.api.identidade.adaptador.saida.persistencia.SincronizacaoModeloMultiappJdbcAdaptador;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
@@ -37,9 +38,9 @@ class SincronizacaoModeloMultiappServiceTest {
     @Captor
     private ArgumentCaptor<MapSqlParameterSource> paramsCaptor;
 
-    private SincronizacaoModeloMultiappService service;
+    private SincronizacaoModeloMultiappJdbcAdaptador service;
 
-    private SincronizacaoModeloMultiappService service() {
+    private SincronizacaoModeloMultiappJdbcAdaptador service() {
         if (service != null) {
             return service;
         }
@@ -49,7 +50,7 @@ class SincronizacaoModeloMultiappServiceTest {
                 any(MapSqlParameterSource.class),
                 org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.ResultSetExtractor<java.util.Optional<Long>>>any()))
                 .thenReturn(java.util.Optional.of(1L));
-        service = new SincronizacaoModeloMultiappService(jdbcTemplate);
+        service = new SincronizacaoModeloMultiappJdbcAdaptador(jdbcTemplate);
         return service;
     }
 

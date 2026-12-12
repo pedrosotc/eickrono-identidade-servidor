@@ -1,19 +1,20 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.aplicacao.comando.ConfirmarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.ReenviarCodigoDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SolicitarRegistroDispositivoComando;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoCanonico;
+import com.eickrono.api.identidade.aplicacao.modelo.PoliticaRegistroDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoCanonicoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.resultado.ConfirmacaoRegistroDispositivoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.RegistroDispositivoResultado;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.CodigoVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusCodigoVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
-import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroResponse;
-import com.eickrono.api.identidade.apresentacao.dto.ReenvioCodigoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -50,22 +51,22 @@ public class RegistroDispositivoService {
     private static final String HMAC_ALG = "HmacSHA256";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    private final DispositivoCanonicoJdbc dispositivoCanonicoJdbc;
+    private final DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc;
     private final TokenDispositivoService tokenDispositivoService;
     private final ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
-    private final DispositivoProperties propriedades;
+    private final PoliticaRegistroDispositivo politicaRegistroDispositivo;
     private final AuditoriaService auditoriaService;
     private final Map<CanalVerificacao, CanalEnvioCodigo> canaisEnvio;
     private final Clock clock;
     private final HexFormat hexFormat = HexFormat.of();
 
     @Autowired
-    public RegistroDispositivoService(DispositivoCanonicoJdbc dispositivoCanonicoJdbc,
+    public RegistroDispositivoService(DispositivoCanonicoPortaSaida dispositivoCanonicoJdbc,
                                       TokenDispositivoService tokenDispositivoService,
                                       ClienteContextoPessoaPerfilSistema clienteContextoPessoaPerfilSistema,
                                       DispositivoIdentidadeService dispositivoIdentidadeService,
-                                      DispositivoProperties propriedades,
+                                      PoliticaRegistroDispositivo politicaRegistroDispositivo,
                                       AuditoriaService auditoriaService,
                                       List<CanalEnvioCodigo> canaisEnvio,
                                       Clock clock) {
@@ -73,33 +74,41 @@ public class RegistroDispositivoService {
         this.tokenDispositivoService = tokenDispositivoService;
         this.clienteContextoPessoaPerfilSistema = clienteContextoPessoaPerfilSistema;
         this.dispositivoIdentidadeService = dispositivoIdentidadeService;
-        this.propriedades = propriedades;
+        this.politicaRegistroDispositivo = politicaRegistroDispositivo;
         this.auditoriaService = auditoriaService;
         this.canaisEnvio = construirMapaCanais(canaisEnvio);
         this.clock = clock;
     }
 
     @Transactional
-    public RegistroDispositivoResponse solicitarRegistro(RegistroDispositivoRequest request, Optional<Jwt> jwtOpt) {
+    /**
+     * Cria um registro pendente e envia seus códigos de confirmação.
+     *
+     * @param comando dados independentes de HTTP que identificam o dispositivo.
+     * @param jwtOpt JWT opcional do usuário autenticado.
+     * @return resultado puro com registro, expiração e canais de confirmação.
+     */
+    public RegistroDispositivoResultado solicitarRegistro(
+            SolicitarRegistroDispositivoComando comando, Optional<Jwt> jwtOpt) {
         OffsetDateTime agora = OffsetDateTime.now(clock);
-        OffsetDateTime expiraEm = agora.plusHours(propriedades.getCodigo().getExpiracaoHoras());
+        OffsetDateTime expiraEm = agora.plusHours(politicaRegistroDispositivo.expiracaoCodigoHoras());
         UUID id = UUID.randomUUID();
-        String emailNormalizado = normalizarObrigatorio(request.getEmail(), "email").toLowerCase(Locale.ROOT);
+        String emailNormalizado = normalizarObrigatorio(comando.email(), "email").toLowerCase(Locale.ROOT);
         String usuarioSub = jwtOpt.map(Jwt::getSubject).orElse(null);
         Long pessoaIdPerfil = resolverContextoPessoa(usuarioSub, emailNormalizado)
                 .map(ContextoPessoaPerfilSistema::pessoaId)
                 .orElse(null);
-        String telefoneNormalizado = normalizarTelefone(request.getTelefone());
+        String telefoneNormalizado = normalizarTelefone(comando.telefone());
         RegistroDispositivo registro = new RegistroDispositivo(
                 id,
                 usuarioSub,
                 pessoaIdPerfil,
                 emailNormalizado,
                 telefoneNormalizado,
-                normalizarObrigatorio(request.getFingerprint(), "fingerprint"),
-                normalizarObrigatorio(request.getPlataforma(), "plataforma"),
-                normalizarObrigatorio(request.getVersaoAplicativo(), "versaoAplicativo"),
-                request.getChavePublica(),
+                normalizarObrigatorio(comando.fingerprint(), "fingerprint"),
+                normalizarObrigatorio(comando.plataforma(), "plataforma"),
+                normalizarObrigatorio(comando.versaoAplicativo(), "versaoAplicativo"),
+                comando.chavePublica(),
                 StatusRegistroDispositivo.PENDENTE,
                 agora,
                 expiraEm
@@ -125,13 +134,10 @@ public class RegistroDispositivoService {
                 jwtOpt.map(Jwt::getSubject).orElse(emailNormalizado),
                 "Registro de dispositivo iniciado");
 
-        LOGGER.info("Registro de dispositivo criado id={} email={} fingerprint={} canais={}",
-                id,
-                emailNormalizado,
-                registro.getFingerprint(),
+        LOGGER.info("Registro de dispositivo criado. canais={}",
                 codigosGerados.stream().map(codigo -> codigo.entidade().getCanal()).toList());
 
-        return new RegistroDispositivoResponse(
+        return new RegistroDispositivoResultado(
                 id,
                 expiraEm,
                 StatusRegistroDispositivo.PENDENTE,
@@ -139,8 +145,16 @@ public class RegistroDispositivoService {
     }
 
     @Transactional
-    public ConfirmacaoRegistroResponse confirmarRegistro(UUID id,
-                                                         ConfirmacaoRegistroRequest request,
+    /**
+     * Confirma os códigos de um registro pendente e emite seu token.
+     *
+     * @param id identificador do registro pendente.
+     * @param comando códigos recebidos pelos canais de confirmação.
+     * @param jwtOpt JWT opcional que identifica o usuário autenticado.
+     * @return resultado puro com o token emitido.
+     */
+    public ConfirmacaoRegistroDispositivoResultado confirmarRegistro(UUID id,
+                                                         ConfirmarRegistroDispositivoComando comando,
                                                          Optional<Jwt> jwtOpt) {
         if (id == null) {
             throw new IllegalArgumentException("Id do registro obrigatorio.");
@@ -162,9 +176,9 @@ public class RegistroDispositivoService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Código e-mail ausente"));
 
         try {
-            validarCodigo(codigoEmail, request.getCodigoEmail(), agora);
+            validarCodigo(codigoEmail, comando.codigoEmail(), agora);
             registro.codigoPorCanal(CanalVerificacao.SMS)
-                    .ifPresent(codigoSms -> validarCodigo(codigoSms, request.getCodigoSms(), agora));
+                    .ifPresent(codigoSms -> validarCodigo(codigoSms, comando.codigoSms(), agora));
         } catch (ResponseStatusException ex) {
             dispositivoCanonicoJdbc.salvarRegistro(registro);
             throw ex;
@@ -180,19 +194,25 @@ public class RegistroDispositivoService {
         dispositivoCanonicoJdbc.salvarRegistro(registro);
         DispositivoCanonico dispositivo = dispositivoIdentidadeService.garantirDispositivo(usuarioSub, pessoaIdPerfil, registro);
 
-        ConfirmacaoRegistroResponse response = emitirToken(registro, dispositivo, usuarioSub, agora);
+        ConfirmacaoRegistroDispositivoResultado response = emitirToken(registro, dispositivo, usuarioSub, agora);
 
         auditoriaService.registrarEvento("DISPOSITIVO_VERIFICACAO_SUCESSO",
                 usuarioSub,
                 "Registro de dispositivo confirmado");
 
-        LOGGER.info("Registro de dispositivo confirmado id={} usuarioSub={}", id, usuarioSub);
+        LOGGER.info("Registro de dispositivo confirmado.");
 
         return response;
     }
 
     @Transactional
-    public void reenviarCodigos(UUID id, ReenvioCodigoRequest request) {
+    /**
+     * Reenvia os códigos permitidos para um registro pendente.
+     *
+     * @param id identificador do registro pendente.
+     * @param comando seleção independente de HTTP dos canais de reenvio.
+     */
+    public void reenviarCodigos(UUID id, ReenviarCodigoDispositivoComando comando) {
         if (id == null) {
             throw new IllegalArgumentException("Id do registro obrigatorio.");
         }
@@ -209,12 +229,12 @@ public class RegistroDispositivoService {
         }
 
         boolean reenviou = false;
-        if (request.deveReenviarSms()) {
+        if (smsHabilitado() && comando.deveReenviarSms()) {
             reenviou |= registro.getTelefone()
                     .map(telefone -> reenviarCodigo(registro, CanalVerificacao.SMS, telefone, agora))
                     .orElse(false);
         }
-        if (request.deveReenviarEmail()) {
+        if (comando.deveReenviarEmail()) {
             reenviou |= reenviarCodigo(registro, CanalVerificacao.EMAIL, registro.getEmail(), agora);
         }
 
@@ -241,7 +261,7 @@ public class RegistroDispositivoService {
             auditoriaService.registrarEvento("DISPOSITIVO_REGISTRO_EXPIRADO",
                     registro.getUsuarioSub().orElse(registro.getEmail()),
                     "Registro expirado pelo scheduler");
-            LOGGER.info("Registro de dispositivo expirado automaticamente id={}", registro.getId());
+            LOGGER.info("Registro de dispositivo expirado automaticamente.");
         }
     }
 
@@ -255,15 +275,24 @@ public class RegistroDispositivoService {
                     auditoriaService.registrarEvento("DISPOSITIVO_TOKEN_REVOGADO",
                             usuarioSub,
                             "Token revogado pelo cliente");
-                }, () -> LOGGER.warn("Tentativa de revogar token inexistente usuarioSub={}", usuarioSub));
+                }, () -> LOGGER.warn("Tentativa de revogar token inexistente."));
     }
 
-    private ConfirmacaoRegistroResponse emitirToken(RegistroDispositivo registro,
+    /**
+     * Emite o token do dispositivo já confirmado.
+     *
+     * @param registro registro confirmado que originará o token.
+     * @param dispositivo dispositivo canônico associado ao registro.
+     * @param usuarioSub subject remoto dono do token.
+     * @param agora instante da confirmação, mantido por compatibilidade do fluxo.
+     * @return dados puros do token emitido.
+     */
+    private ConfirmacaoRegistroDispositivoResultado emitirToken(RegistroDispositivo registro,
                                                     DispositivoCanonico dispositivo,
                                                     String usuarioSub,
                                                     OffsetDateTime agora) {
         TokenDispositivoService.TokenEmitido tokenEmitido = tokenDispositivoService.emitirToken(registro, dispositivo, usuarioSub);
-        return new ConfirmacaoRegistroResponse(
+        return new ConfirmacaoRegistroDispositivoResultado(
                 tokenEmitido.tokenClaro(),
                 tokenEmitido.entidade().expiraEm(),
                 registro.getId(),
@@ -298,7 +327,7 @@ public class RegistroDispositivoService {
         if (codigo.ultrapassouReenvios()) {
             return false;
         }
-        OffsetDateTime novaExpiracao = agora.plusHours(propriedades.getCodigo().getExpiracaoHoras());
+        OffsetDateTime novaExpiracao = agora.plusHours(politicaRegistroDispositivo.expiracaoCodigoHoras());
         CodigoGerado novoCodigo = gerarCodigo(registro, canal, destino, agora, novaExpiracao);
         codigo.atualizarCodigo(novoCodigo.entidade().getCodigoHash(), agora, novaExpiracao);
         enviarCodigo(new CodigoGerado(codigo, novoCodigo.codigoClaro()));
@@ -310,7 +339,7 @@ public class RegistroDispositivoService {
                                      String destino,
                                      OffsetDateTime agora,
                                      OffsetDateTime expiraEm) {
-        int tamanho = propriedades.getCodigo().getTamanho();
+        int tamanho = politicaRegistroDispositivo.tamanhoCodigo();
         String codigoClaro = gerarCodigoAleatorio(tamanho);
         String hash = gerarHashCodigo(registro.getId(), canal, codigoClaro);
         CodigoVerificacao entidade = new CodigoVerificacao(
@@ -318,8 +347,8 @@ public class RegistroDispositivoService {
                 canal,
                 destino,
                 hash,
-                propriedades.getCodigo().getTentativasMaximas(),
-                propriedades.getCodigo().getReenviosMaximos(),
+                politicaRegistroDispositivo.tentativasMaximas(),
+                politicaRegistroDispositivo.reenviosMaximos(),
                 StatusCodigoVerificacao.PENDENTE,
                 agora,
                 expiraEm
@@ -345,7 +374,7 @@ public class RegistroDispositivoService {
     }
 
     private String gerarHashCodigo(UUID registroId, CanalVerificacao canal, String codigoClaro) {
-        String segredo = propriedades.getCodigo().getSegredoHmac();
+        String segredo = politicaRegistroDispositivo.segredoHashCodigo();
         if (!StringUtils.hasText(segredo)) {
             throw new IllegalStateException("identidade.dispositivo.codigo.segredo-hmac deve ser configurado");
         }
@@ -369,7 +398,7 @@ public class RegistroDispositivoService {
     }
 
     private boolean smsHabilitado() {
-        return propriedades.getOnboarding().isSmsHabilitado();
+        return politicaRegistroDispositivo.smsHabilitado();
     }
 
     private String resolverUsuarioSub(final RegistroDispositivo registro, final Optional<Jwt> jwtOpt) {

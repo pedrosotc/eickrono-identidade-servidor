@@ -39,7 +39,7 @@ server:
 documentacao:
   swagger:
     usuario: swagger
-    senha: swagger
+    senha: ${DOCUMENTACAO_SWAGGER_SENHA:}
     ips-permitidos:
       - 127.0.0.1
 
@@ -65,22 +65,11 @@ identidade:
         - eickrono-thimisu-app
   atestacao:
     app:
-      duracao-desafio: PT5M
-      numero-projeto-nuvem-android: ${IDENTIDADE_ATESTACAO_APP_ANDROID_NUMERO_PROJETO_NUVEM:}
-      permitir-validacao-local-sem-provedor-oficial: false
       google:
-        habilitado: false
         package-name: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_PACKAGE_NAME:}
-        service-account-json-arquivo: ${IDENTIDADE_ATESTACAO_APP_GOOGLE_SERVICE_ACCOUNT_JSON_ARQUIVO:}
-        tolerancia-tempo-token: PT2M
-        exigir-play-recognized: true
-        exigir-device-integrity: true
-        exigir-licenciado: true
       apple:
-        habilitado: false
         team-identifier: ${IDENTIDADE_ATESTACAO_APP_APPLE_TEAM_IDENTIFIER:}
         bundle-identifier: ${IDENTIDADE_ATESTACAO_APP_APPLE_BUNDLE_IDENTIFIER:}
-        root-ca-arquivo: ${IDENTIDADE_ATESTACAO_APP_APPLE_ROOT_CA_ARQUIVO:classpath:certificados/Apple_App_Attestation_Root_CA.pem}
   cadastro:
     email:
       fornecedor: ${IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR:log}
@@ -89,31 +78,6 @@ identidade:
       assunto: ${IDENTIDADE_CADASTRO_EMAIL_ASSUNTO:Codigo de confirmacao do cadastro}
       assunto-recuperacao-senha: ${IDENTIDADE_CADASTRO_EMAIL_ASSUNTO_RECUPERACAO_SENHA:Codigo de recuperacao de senha}
       nome-aplicacao: ${IDENTIDADE_CADASTRO_EMAIL_NOME_APLICACAO:Eickrono}
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:8080}
-        admin-realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_REALM:master}
-        realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:admin-cli}
-        client-secret: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET:}
-        admin-username: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_USERNAME:admin}
-        admin-password: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_PASSWORD:admin}
-        password-pepper: ${EICKRONO_PASSWORD_PEPPER:}
-        timeout: PT5S
-  sessao:
-    interna:
-      keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:8080}
-        realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-local}
-        client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_SECRET:}
-        scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
-        token-exchange-client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_ID:}
-        token-exchange-client-secret: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_CLIENT_SECRET:}
-        token-exchange-audience: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE:}
-        token-exchange-scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_TOKEN_EXCHANGE_SCOPE:}
-        password-pepper: ${EICKRONO_PASSWORD_PEPPER:}
-        timeout: PT5S
   social:
     nativo:
       timeout: ${IDENTIDADE_SOCIAL_NATIVO_TIMEOUT:PT5S}
@@ -134,11 +98,11 @@ identidade:
       bloquear-quando-token-expirado: true
       bloquear-quando-dispositivo-sem-confianca: true
     token:
-      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET:local-device-token-secret}
+      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}
       tamanho-bytes: 32
       validade-horas: 720
     codigo:
-      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET:local-codigo-secret}
+      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET}
       tamanho: 6
       tentativas-maximas: 5
       reenvios-maximos: 3
@@ -182,12 +146,11 @@ logging:
 
 integracao:
   interna:
-    segredo: ${EICKRONO_INTERNAL_SECRET:local-internal-secret}
-    clientes-permitidos:
-      - ${INTEGRACAO_INTERNA_CLIENTE_THIMISU:thimisu-backend}
-      - identidade-servidor
-      - ${INTEGRACAO_INTERNA_CLIENTE_AUTORIZACAO:eickrono-keycloak}
-      - ${INTEGRACAO_INTERNA_CLIENTE_AUTENTICACAO:eickrono-autenticacao-interno}
+    segredo: ${EICKRONO_INTERNAL_SECRET:}
+    cliente-autenticacao: ${INTEGRACAO_INTERNA_CLIENTE_AUTENTICACAO:eickrono-autenticacao-interno}
+    cliente-thimisu: ${INTEGRACAO_INTERNA_CLIENTE_THIMISU:thimisu-backend}
+    cliente-autorizacao: ${INTEGRACAO_INTERNA_CLIENTE_AUTORIZACAO:eickrono-keycloak}
+    cliente-pagamento: ${INTEGRACAO_INTERNA_CLIENTE_PAGAMENTO:eickrono-pagamento-servidor}
   perfil:
     url-base: ${INTEGRACAO_PERFIL_URL_BASE:http://localhost:8082}
     disponibilidade-url-base: ${INTEGRACAO_PERFIL_DISPONIBILIDADE_URL_BASE:http://localhost:8081}
@@ -196,5 +159,5 @@ integracao:
       url-base: ${INTEGRACAO_PERFIL_JWT_INTERNO_URL_BASE:http://localhost:8080}
       realm: ${INTEGRACAO_PERFIL_JWT_INTERNO_REALM:eickrono}
       client-id: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID:eickrono-autenticacao-interno}
-      client-secret: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:CHANGE_ME}
+      client-secret: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:}
       timeout: ${INTEGRACAO_PERFIL_JWT_INTERNO_TIMEOUT:PT5S}

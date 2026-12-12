@@ -1,19 +1,27 @@
 package com.eickrono.api.identidade.apresentacao.api;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eickrono.api.identidade.AplicacaoApiIdentidade;
-import com.eickrono.api.identidade.dominio.modelo.DesafioAtestacaoApp;
-import com.eickrono.api.identidade.dominio.repositorio.DesafioAtestacaoAppRepositorio;
+import com.eickrono.api.identidade.aplicacao.modelo.DesafioAtestacaoGerado;
+import com.eickrono.api.identidade.aplicacao.servico.ClienteAutenticacaoSessao;
+import com.eickrono.api.identidade.dominio.modelo.OperacaoAtestacaoApp;
+import com.eickrono.api.identidade.dominio.modelo.PlataformaAtestacaoApp;
+import com.eickrono.api.identidade.dominio.modelo.ProvedorAtestacaoApp;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,12 +35,29 @@ class AtestacaoAppPublicaControllerIT {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private DesafioAtestacaoAppRepositorio desafioRepositorio;
+    @MockBean
+    private ClienteAutenticacaoSessao clienteAutenticacaoSessao;
 
     @Test
     void deveAceitarAplicacaoIdNoDesafioPublico() throws Exception {
-        desafioRepositorio.deleteAll();
+        when(clienteAutenticacaoSessao.gerarDesafioAtestacaoApp(
+                eq(OperacaoAtestacaoApp.LOGIN),
+                eq(PlataformaAtestacaoApp.IOS),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq("127.0.0.1"),
+                eq("JUnit/MockMvc")
+        )).thenReturn(new DesafioAtestacaoGerado(
+                "desafio-central",
+                "nonce-central",
+                OffsetDateTime.parse("2026-03-18T21:05:00Z"),
+                OperacaoAtestacaoApp.LOGIN,
+                PlataformaAtestacaoApp.IOS,
+                ProvedorAtestacaoApp.APPLE_APP_ATTEST,
+                null
+        ));
 
         mockMvc.perform(post("/api/publica/atestacoes/desafios")
                         .header("User-Agent", "JUnit/MockMvc")
@@ -49,17 +74,15 @@ class AtestacaoAppPublicaControllerIT {
                 .andExpect(jsonPath("$.plataforma").value("IOS"))
                 .andExpect(jsonPath("$.provedorEsperado").value("APPLE_APP_ATTEST"));
 
-        assertThat(desafioRepositorio.findAll())
-                .singleElement()
-                .extracting(
-                        DesafioAtestacaoApp::getIpSolicitante,
-                        DesafioAtestacaoApp::getUserAgentSolicitante,
-                        DesafioAtestacaoApp::getOperacao,
-                        DesafioAtestacaoApp::getPlataforma)
-                .containsExactly(
-                        "127.0.0.1",
-                        "JUnit/MockMvc",
-                        com.eickrono.api.identidade.dominio.modelo.OperacaoAtestacaoApp.LOGIN,
-                        com.eickrono.api.identidade.dominio.modelo.PlataformaAtestacaoApp.IOS);
+        verify(clienteAutenticacaoSessao).gerarDesafioAtestacaoApp(
+                eq(OperacaoAtestacaoApp.LOGIN),
+                eq(PlataformaAtestacaoApp.IOS),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq("127.0.0.1"),
+                eq("JUnit/MockMvc")
+        );
     }
 }

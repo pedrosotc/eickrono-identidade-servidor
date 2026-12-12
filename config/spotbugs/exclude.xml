@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <FindBugsFilter>
-    <Match>
-        <Class name="com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties"/>
-        <Bug pattern="EI_EXPOSE_REP"/>
-    </Match>
+    <!-- Excecoes exclusivas de Identidade; o filtro base vem do artefato compartilhado. -->
     <!-- Colaboradores Spring injetados por construtor nao representam exposicao de estado mutavel da classe. -->
     <Match>
         <Field name="sincronizacaoModeloMultiappService"/>
